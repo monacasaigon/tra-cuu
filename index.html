@@ -348,7 +348,7 @@ var CHU = {
     quaDemTomTat: ' (qua đêm {0} tiếng)',
     loiNhan: 'Chào {0}, mình muốn đặt {1}: {2}. Giá trên trang: {3}.',
     daChep: 'Đã chép nội dung đặt phòng, bạn dán vào khung chat Zalo nhé.',
-    nutLich: '📅 Lịch trống', lichTieuDe: 'Lịch trống phòng {0}', lichGoiY: 'Bấm vào ngày còn trống để xem giá. Combo giờ và qua đêm rạng sáng trả phòng trước giờ kín 1 tiếng để dọn.',
+    nutLich: '📅 Lịch trống', lichTieuDe: 'Lịch trống phòng {0}', lichGoiY: 'Bấm vào ngày còn trống để xem giá. Giờ trống đã chừa sẵn giờ dọn phòng.',
     lichTu: 'từ {0}', lichTruoc: 'trước {0}', lichTuDen: 'từ {0} đến {1}', lichCaNgay: 'trống cả ngày', lichTrongKhoang: 'trống {0}', lichKin: 'đã kín',
     lichCgTrong: 'Giờ còn trống', lichCgKin: 'Đã kín', thangTruoc: 'Tháng trước', thangSau: 'Tháng sau',
   },
@@ -447,7 +447,7 @@ var CHU = {
     quaDemTomTat: ' (overnight, {0} hours)',
     loiNhan: 'Hi {0}, I\'d like to book {1}: {2}. Price shown on the website: {3}.',
     thangDu: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
-    nutLich: '📅 Availability', lichTieuDe: 'Room {0} availability', lichGoiY: 'Tap an available day to see the price. Hourly combos and after-midnight stays end 1 hour before the next booking, for cleaning.',
+    nutLich: '📅 Availability', lichTieuDe: 'Room {0} availability', lichGoiY: 'Tap an available day to see the price. Free hours already include cleaning time.',
     lichTu: 'from {0}', lichTruoc: 'before {0}', lichTuDen: '{0}–{1}', lichCaNgay: 'free all day', lichTrongKhoang: 'free {0}', lichKin: 'booked',
     lichCgTrong: 'Free hours', lichCgKin: 'Booked', thangTruoc: 'Previous month', thangSau: 'Next month',
   },
@@ -1440,7 +1440,9 @@ function kiemTraDem() {
     if (soKhach > sucChua(ten)) return khongVua(ten, viTri);
     var tong = trangThai(ten, bd, kt), dem = [], demTrong = 0;
     for (var i = 0; i < soDem; i++) {
-      var s = bd + i * 1440, t = trangThai(ten, s, i === soDem - 1 ? kt : s + 1440);
+      /* Mỗi đêm xét đúng như tìm 1 đêm: nhận 14:00 hôm đó → trả 12:00 hôm sau (trước đây xét tới 14:00 hôm sau nên đêm ngay trước
+         một booking nhận 14h, kín từ 13:00, bị báo kín sai). */
+      var s = bd + i * 1440, t = trangThai(ten, s, s + 1440 + (D.gioTra - D.gioNhan) * 60);
       if (t === 'trong') demTrong++;
       dem.push([s, t]);
     }
