@@ -286,7 +286,7 @@ var CHU = {
     loiChonNgayDem: 'Hãy chọn ngày nhận và ngày trả phòng.',
     loiNhanQua: 'Ngày nhận phòng đã qua.',
     loiTraSau: 'Ngày trả phải sau ngày nhận.',
-    loi30: 'Vui lòng chọn tối đa 30 đêm.',
+    loi30: 'Vui lòng chọn tối đa 365 đêm.',
     loiChonNgay: 'Hãy chọn ngày.',
     loiGioTra: 'Giờ trả phải sau giờ nhận.',
     loiKhungQua: 'Khung giờ này đã qua.',
@@ -384,7 +384,7 @@ var CHU = {
     loiChonNgayDem: 'Please choose check-in and check-out dates.',
     loiNhanQua: 'The check-in date has already passed.',
     loiTraSau: 'Check-out must be after check-in.',
-    loi30: 'Please choose 30 nights at most.',
+    loi30: 'Please choose 365 nights at most.',
     loiChonNgay: 'Please choose a date.',
     loiGioTra: 'Check-out time must be after check-in time.',
     loiKhungQua: 'This time slot has already passed.',
@@ -1236,6 +1236,8 @@ function khongVua(ten, viTri) {
    trống) và giờ trống ghi như lịch nội bộ (trước 13h, từ 17h, từ 11h đến 19h); ngày kín gạch ngang. Không phân biệt khách đặt hay chủ nhà tự khoá.
    Khoảng trống ngắn hơn 3 tiếng (không đủ gói nhỏ nhất) và giờ đã qua không tính là trống.
    Bấm vào ngày còn trống: trang chuyển sang ngày đó và hiện giá của phòng (chonNgayLich). */
+/* Không giới hạn 30 đêm / 12 tháng nữa (chủ nhà, 29/11/2026): ở tối đa 365 đêm, xem lịch từng phòng tới 5 năm. */
+var TOI_DA_DEM = 365, TOI_DA_THANG = 60;
 var LICH_PHONG = null, LICH_THANG = 0, LICH_NUT = null;   // phòng đang mở lịch, tháng đang xem (phút đầu mùng 1), nút đã bấm
 function dauThang(m, n) { var d = new Date(m * 60000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + (n || 0), 1) / 60000; }
 function tenThang(m) {
@@ -1276,7 +1278,7 @@ function moLich(ten, nut) {
   var chon = byId(cheDo === 'dem' ? 'ngayNhan' : 'ngayGio').value, dau = dauThang(HOM_NAY);
   LICH_PHONG = ten;
   LICH_NUT = nut || null;
-  LICH_THANG = Math.min(Math.max(chon ? dauThang(phut(chon)) : dau, dau), dauThang(dau, 11));
+  LICH_THANG = Math.min(Math.max(chon ? dauThang(phut(chon)) : dau, dau), dauThang(dau, TOI_DA_THANG));
   veLich();
   byId('lich').hidden = false;
   document.body.style.overflow = 'hidden';
@@ -1297,7 +1299,7 @@ function veLich() {
   byId('lichGoiY').textContent = c('lichGoiY');
   byId('lichThang').textContent = tenThang(dau);
   byId('lichTruoc').disabled = dau <= homNay;
-  byId('lichSau').disabled = dau >= dauThang(homNay, 11);
+  byId('lichSau').disabled = dau >= dauThang(homNay, TOI_DA_THANG);
   luoi.textContent = '';
   [1, 2, 3, 4, 5, 6, 0].forEach(function (i) { luoi.appendChild(el('span', 'thuL', CHU[NN].thu[i])); });
   for (var i = (thu(dau) + 6) % 7; i > 0; i--) luoi.appendChild(el('span'));
@@ -1367,7 +1369,7 @@ function chonNgayLich(ten, m) {
   var nhan = m + D.gioNhan * 60;
   if (cheDo === 'dem' && trangThai(ten, nhan, m + 1440 + D.gioTra * 60) === 'trong') {
     var a = byId('ngayNhan').value, b = byId('ngayTra').value, soDem = a && b ? Math.round((phut(b) - phut(a)) / 1440) : 1;
-    soDem = Math.min(30, Math.max(1, soDem || 1));
+    soDem = Math.min(TOI_DA_DEM, Math.max(1, soDem || 1));
     while (soDem > 1 && trangThai(ten, nhan, m + soDem * 1440 + D.gioTra * 60) !== 'trong') soDem--;
     byId('ngayNhan').value = iso(m);
     byId('ngayTra').min = iso(m + 1440);
@@ -1394,7 +1396,7 @@ function chonNgayLich(ten, m) {
    gợi ý đặt thêm đêm kế tiếp (nếu phòng còn trống), ghi tổng mới và phần chỉ phải trả thêm. */
 function goiYThemDem(ten, nhan, tra, soDem, soKhach, gia) {
   var u = D.uuDai, moi = soDem + 1, kt = tra + D.gioTra * 60;
-  if (moi !== u.tuDemGiaThuong || moi > 30) return null;
+  if (moi !== u.tuDemGiaThuong || moi > TOI_DA_DEM) return null;
   var coHa = false;
   for (var i = 0; i < moi; i++) { var m = nhan + i * 1440; if (cuoiTuanDem(m) && !laLe(m)) coHa = true; }
   if (!coHa || trangThai(ten, kt, kt + 1440) !== 'trong') return null;
@@ -1431,7 +1433,7 @@ function kiemTraDem() {
   var soDem = Math.round((tra - nhan) / 1440), soKhach = +byId('soKhach').value || 2;
   if (nhan < HOM_NAY) return c('loiNhanQua');
   if (soDem < 1) return c('loiTraSau');
-  if (soDem > 30) return c('loi30');
+  if (soDem > TOI_DA_DEM) return c('loi30');
   var bd = nhan + D.gioNhan * 60, kt = tra + D.gioTra * 60, soTrong = 0;
   var tomTat = c('tomTatDem', gio(D.gioNhan), ngay(nhan), gio(D.gioTra), ngay(tra), c('dem', soDem), c('khach', soKhach));
   var ds = D.phong.map(function (ten, viTri) {
