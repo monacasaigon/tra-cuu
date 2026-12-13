@@ -44,6 +44,10 @@
   .thanhThang .mui { width: 38px; height: 38px; border-radius: 8px; border: 1px solid var(--vach); background: var(--the); font-size: 20px; line-height: 1; }
   .chuGiai { display: flex; gap: 14px; flex-wrap: wrap; color: var(--phu); font-size: 13px; margin: 4px 0 10px; }
   .chuGiai span { display: inline-flex; align-items: center; gap: 6px; }
+  .demTrong { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; margin: 2px 0 8px; }
+  .demTrong .phu { color: var(--phu); font-size: 13px; }
+  .demTrong .soDem { border: 2px solid var(--mp); color: var(--mp); background: var(--the); border-radius: 999px; padding: 2px 10px; font-weight: 700; }
+  .demTrong .soDem.het { opacity: .55; }
   .chuGiai i { width: 22px; height: 10px; border-radius: 2px; display: inline-block; --mp: #374151; --mn: #D1D5DB; }
   .chuGiai i.trong { background: var(--trongThanh); border: 1px solid var(--vach); }
   .dam { background: var(--mp); }
@@ -318,6 +322,7 @@
     <button class="mui" id="thangSau" type="button" aria-label="Tháng sau">›</button>
     <button class="nutNho" id="veHomNay" type="button">Hôm nay</button>
   </div>
+  <div class="demTrong" id="demTrong" hidden></div>
   <div class="chuGiai">
     <span>Thanh màu = giờ kín</span>
     <span><i class="dam"></i><i class="nhat"></i>Đậm / nhạt xen kẽ: đổi màu là sang booking khác</span>
@@ -337,7 +342,7 @@
 /* API: web app Apps Script (Execute as me, Anyone), hàm doPost. Mọi thao tác kèm khoá bí mật của chủ nhà. */
 var API = 'https://script.google.com/macros/s/AKfycbxlyugzghvFzZNkScF2WmAJDVKNSbyo2CA06NLzREdQJ3chM_xY87QUMlzLMkPrdPNU/exec';
 /* Phiên bản trang: đổi mỗi lần sửa trang. Tab mở lâu (vd trên điện thoại) tự dò bản trên GitHub, khác thì hiện nút tải lại. */
-var BAN_TRANG = '2026-12-13b';
+var BAN_TRANG = '2026-12-14a';
 /* Khoá nằm sau dấu # của link (không gửi lên máy chủ GitHub), lưu lại trên máy rồi xoá khỏi thanh địa chỉ. */
 var KHO_KHOA = 'monacaQuanLyKhoa', KHO_DL = 'monacaQuanLyDL';
 function layKhoa(s) { var m = String(s || '').match(/(?:khoa=)?([0-9a-f]{32,})/i); return m ? m[1].toLowerCase() : ''; }
@@ -543,8 +548,36 @@ function ve() {
   byId('viecNgay').hidden = CHON !== 'hop';
   if (CHON === 'hop') { veViecNgay(byId('viecNgay')); veTruc(lich, cuon); }
   else if (CHON === 'tat') veTongQuan(lich); else veThangPhong(lich, CHON);
+  veDemTrong();
   var n = dsFlash().length;
   byId('nutFlash').textContent = '⚡ Flash sale' + (n ? ' (' + n + ')' : '');
+}
+
+/* Đêm còn trống trong tháng đang xem (chủ nhà, 14/12/2026). Đêm d đã bán khi có lượt kín (khách hay khoá) chạm khung
+   23:00 → 06:00 sáng hôm sau, giống demDaBan của trang tra cứu. Tháng này chỉ đếm từ đêm nay; tháng đã qua thì ẩn. */
+function demTrongThang(p) {
+  var tu = Math.max(THANG, homNay()), sau = themThang(THANG, 1), so = 0;
+  var kin = gopKhoang(DL.dong.filter(function (r) { return r.phong === p && r.bd && r.kt; })
+    .map(function (r) { return [phut(r.bd), phut(r.kt)]; }));
+  for (var d = tu; d < sau; d += 1440) if (!giaoKhoang([d + 23 * 60, d + 30 * 60], kin).length) so++;
+  return so;
+}
+function veDemTrong() {
+  var box = byId('demTrong'), sau = themThang(THANG, 1), tu = Math.max(THANG, homNay());
+  box.textContent = '';
+  box.hidden = tu >= sau;
+  if (box.hidden) return;
+  var soDem = (sau - tu) / 1440, ds = tatCa() ? DL.phong : [CHON], tong = 0;
+  box.appendChild(el('b', null, '🌙 Đêm còn trống'));
+  box.appendChild(el('span', 'phu', tu > THANG ? '(từ đêm nay đến hết tháng, ' + soDem + ' đêm)' : '(cả tháng, ' + soDem + ' đêm)'));
+  ds.forEach(function (p) {
+    var n = demTrongThang(p);
+    tong += n;
+    var c = datMau(el('span', 'soDem' + (n ? '' : ' het'), soPhong(p) + ': ' + n), p);
+    c.title = tenGon(p) + ' còn ' + n + '/' + soDem + ' đêm trống';
+    box.appendChild(c);
+  });
+  if (ds.length > 1) box.appendChild(el('b', null, 'Tổng ' + tong + ' đêm'));
 }
 
 function veThangPhong(lich, p) {
