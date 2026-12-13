@@ -337,7 +337,7 @@
 /* API: web app Apps Script (Execute as me, Anyone), hàm doPost. Mọi thao tác kèm khoá bí mật của chủ nhà. */
 var API = 'https://script.google.com/macros/s/AKfycbxlyugzghvFzZNkScF2WmAJDVKNSbyo2CA06NLzREdQJ3chM_xY87QUMlzLMkPrdPNU/exec';
 /* Phiên bản trang: đổi mỗi lần sửa trang. Tab mở lâu (vd trên điện thoại) tự dò bản trên GitHub, khác thì hiện nút tải lại. */
-var BAN_TRANG = '2026-11-24f';
+var BAN_TRANG = '2026-12-13b';
 /* Khoá nằm sau dấu # của link (không gửi lên máy chủ GitHub), lưu lại trên máy rồi xoá khỏi thanh địa chỉ. */
 var KHO_KHOA = 'monacaQuanLyKhoa', KHO_DL = 'monacaQuanLyDL';
 function layKhoa(s) { var m = String(s || '').match(/(?:khoa=)?([0-9a-f]{32,})/i); return m ? m[1].toLowerCase() : ''; }
@@ -1275,8 +1275,11 @@ function luuNgay(p, ngay, kh) {
      Airbnb (tự đồng bộ) | Khách: … | Nguồn: … | SĐT: … | Số khách: … | Thu: … | Cọc: … | Giờ khách: … | Mã: … | Ghi: …
    Nhãn đồng bộ (nếu có) luôn đứng đầu để đồng bộ Airbnb vẫn nhận ra dòng. Các booking sát/chồng giờ KHÔNG gộp với nhau. */
 var TRUONG = [['khach', 'Khách'], ['nguon', 'Nguồn'], ['sdt', 'SĐT'], ['soKhach', 'Số khách'], ['thu', 'Thu'], ['coc', 'Cọc'],
-  ['gioKhach', 'Giờ khách'], ['ma', 'Mã'], ['don', 'Dọn'], ['ghi', 'Ghi']];
-var DS_NGUON = ['Zalo', 'Facebook', 'Instagram', 'Threads', 'Airbnb', 'Agoda', 'GO2JOY', 'Trực tiếp', 'Khác'];
+  ['gioKhach', 'Giờ khách'], ['ma', 'Mã'], ['don', 'Dọn'], ['ghi', 'Ghi'], ['lark', 'Lark']];
+var DS_NGUON = ['Zalo', 'WhatsApp', 'Facebook', 'Instagram', 'Threads', 'Airbnb', 'Agoda', 'Booking.com', 'GO2JOY', 'Khác'];   // bỏ 'Trực tiếp', thêm WhatsApp, Booking.com (chủ nhà, 13/12/2026)
+/* Mã booking cho bảng doanh thu Lark ("Lark: …" trong ghi chú): gắn khi tạo booking mới hoặc khi gắn khách vào ngày đã chặn / khoá
+   trơn; booking cũ không có mã thì không tự đưa lên Lark (chủ nhà đã nhập tay). Apps Script dùng mã này để thêm / sửa / xoá dòng. */
+function maLarkMoi() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
 function docGhi(g) {
   var kq = { nhan: '' }, s = String(g || '').trim(), le = [];
@@ -1694,6 +1697,7 @@ function moBooking(o) {
     if (!phong) return hienLoi('Chọn phòng.');
     if (!kh) return hienLoi('Check-out phải sau check-in.');
     var coTen = !!(m.khach || m.sdt);
+    m.lark = t.lark || (coTen && t.nhan !== GHI_AIRBNB && (!cu || laKhoaTron(cu) || laChanTron(cu)) ? maLarkMoi() : '');
     if (!cu && !coTen) return hienLoi('Ghi tên khách hoặc SĐT.');
     if (cu && t.nhan === GHI_CHAN) {
       /* Đã có khách thì là booking riêng: mở chặn trên Airbnb không xoá mất khách. Chưa có tên thì vẫn theo ngày đã chặn. */
@@ -1993,6 +1997,7 @@ function chayHang() {
   goiApi(v.tao()).then(function (kq) {
     HANG.shift();
     v.xong(kq);
+    if (kq && kq.lark) bao(kq.lark, 8000);   // lưu booking xong nhưng chưa ghi được doanh thu sang Lark
     luuDem();
     veLai();
     chayHang();
