@@ -129,7 +129,7 @@ function tinhSo(s) {
     if (v >= 0) daNhan += v; else daHoan -= v;
     if (t.loai === 'Cọc' && !coc) coc = t;
     if (v > 0 && !dau) dau = t;
-    if (!String(t.file || '').trim() && t.tu !== 'Lark') thieuCT = true;
+    if (!String(t.file || '').trim() && t.tu !== 'Lark' && t.tu !== 'OTA') thieuCT = true;
     var x = t.taiKhoan || (t.hinhThuc === 'Tiền mặt' ? caiDat().tienMat : t.hinhThuc);
     String(x || '').split(',').forEach(function (y) { y = y.trim(); if (y && tk.indexOf(y) < 0) tk.push(y); });
   });
@@ -178,11 +178,11 @@ function isoGio(m) { return iso(m) + ' ' + gioPhut(m); }
 function maCuaKhoi(k) { for (var i = 0; i < k.dong.length; i++) { var m = docGhi(k.dong[i].ghiChu).lark; if (m) return m; } return ''; }
 
 /* Gắn mã sổ cho booking chưa có mã (booking Airbnb đồng bộ, booking cũ): ghi "Lark: mã" vào ghi chú các dòng của booking.
-   Có dòng nhập từ Lark cùng phòng + cùng ngày check-in (chủ nhà đã ghi doanh thu bên Lark) thì dùng luôn dòng đó. */
+   Có dòng nhập từ Lark / file đối soát OTA cùng phòng + cùng ngày check-in (đã có doanh thu) thì dùng luôn dòng đó. */
 function ganMa(r, xong) {
   var ds = dongCuaBooking(r), g = gioKhachCua(ds), ngay = iso(g.vao);
   var lark = SO_DL ? SO_DL.so.filter(function (s) {
-    return s.tu === 'Lark' && s.phong === r.phong && String(s.vao).slice(0, 10) === ngay && !dongCuaMa(s.ma).length;
+    return (s.tu === 'Lark' || s.tu === 'OTA') && s.phong === r.phong && String(s.vao).slice(0, 10) === ngay && !dongCuaMa(s.ma).length;
   }) : [];
   var ma = lark.length === 1 ? lark[0].ma : maLarkMoi();
   var t = docGhi(r.ghiChu);
@@ -336,6 +336,8 @@ function veHoSo(ma, nhap) {
     (s.nguon || 'nền tảng') + ') nhưng đã có tiền / giấy tờ trong sổ. Kiểm tra lại và ghi hoàn tiền nếu có.'));
   if (s.tu === 'Lark') box.appendChild(el('p', 'nhoNhe', 'Dòng này nhập từ bảng DOANH THU bên Lark' + (s.ghi ? ' (' + s.ghi + ')' : '') +
     '. Sửa ở đây chỉ đổi sổ trên web, không đổi bên Lark.'));
+  if (s.tu === 'OTA') box.appendChild(el('p', 'nhoNhe', 'Dòng này nhập từ file đối soát ' + nhomNguon(s.nguon) + (s.maDat ? ' (mã ' + s.maDat + ')' : '') +
+    '. Nhập lại file của sàn sẽ cập nhật tiền theo số của sàn.'));
   if (dangGan) box.appendChild(el('p', 'nhoNhe ghiGanMa', '⏳ Đang gắn mã hồ sơ vào booking trên lịch…'));
 
   var f = el('form', 'booking hoSo');
@@ -372,7 +374,7 @@ function veHoSo(ma, nhap) {
     var d = el('div', 'dongTien'), trai = el('div');
     trai.appendChild(el('b', soN(t.soTien) < 0 ? 'am' : null, ngayVNGon(t.ngay) + ' · ' + t.loai + ' · ' + (soN(t.soTien) < 0 ? '−' : '') + tien(Math.abs(soN(t.soTien)))));
     var nf = docFile(t.file).length;
-    trai.appendChild(el('small', null, [t.hinhThuc, t.taiKhoan].filter(Boolean).join(' · ') + (nf ? ' · 📎 ' + nf + ' chứng từ' : t.tu === 'Lark' ? '' : ' · chưa có chứng từ') +
+    trai.appendChild(el('small', null, [t.hinhThuc, t.taiKhoan].filter(Boolean).join(' · ') + (nf ? ' · 📎 ' + nf + ' chứng từ' : t.tu === 'Lark' || t.tu === 'OTA' ? '' : ' · chưa có chứng từ') +
       (t.ghi ? ' · ' + t.ghi : '')));
     d.appendChild(trai);
     if (String(t.id).indexOf('tam') === 0) d.appendChild(el('small', null, 'đang lưu…'));
@@ -996,7 +998,7 @@ function veDoanhThu(box) {
         td(ngayVNGon(t.ngay)); td(t.loai); td((d.tien < 0 ? '−' : '') + tien(Math.abs(d.tien)), 'so' + (d.tien < 0 ? ' am' : ''));
         td(t.hinhThuc === 'OTA' ? 'Qua OTA' : t.hinhThuc || '—'); td(tkCuaKhoan(t)); td(s.phong ? soPhong(s.phong) : '');
         var kc2 = el('td'); kc2.appendChild(el('span', 'khachDt', s.khach || s.hoTen || '—')); r.appendChild(kc2);
-        td(s.vao ? ngayVNGon(s.vao) : ''); td(String(t.file || '').trim() ? '✓' : t.tu === 'Lark' ? '' : '✗');
+        td(s.vao ? ngayVNGon(s.vao) : ''); td(String(t.file || '').trim() ? '✓' : t.tu === 'Lark' || t.tu === 'OTA' ? '' : '✗');
       }
       if (s.ma) r.addEventListener('click', function () { moHoSo({ ma: s.ma }); });
       body.appendChild(r);
@@ -1042,7 +1044,7 @@ function bookingChuaVaoSo(ky) {
     da = da.concat(ds);
     var g = gioKhachCua(ds), ngay = iso(g.vao);
     if (ngay < tu || ngay >= ky.den) return;
-    if (SO_DL.so.some(function (s) { return s.tu === 'Lark' && s.phong === r.phong && String(s.vao).slice(0, 10) === ngay; })) return;
+    if (SO_DL.so.some(function (s) { return (s.tu === 'Lark' || s.tu === 'OTA') && s.phong === r.phong && String(s.vao).slice(0, 10) === ngay; })) return;
     kq.push({ r: ds[0], vao: g.vao });
   });
   return kq.sort(function (a, b) { return a.vao - b.vao; });
@@ -1125,7 +1127,200 @@ function moCaiDatSo() {
   k.appendChild(hN);
   k.appendChild(kq);
   box.appendChild(k);
+
+  var ko = el('div', 'khoiSo');
+  ko.appendChild(el('h4', null, '⇪ Nhập đối soát OTA (Airbnb, Agoda)'));
+  ko.appendChild(el('p', 'nhoNhe', 'Chọn file CSV: lịch sử chi trả tải ở Airbnb (Thu nhập → Đã thanh toán → Export CSV), hoặc file đối soát Agoda. ' +
+    'File chỉ được đọc trên máy này; sổ ghi từng booking theo số của sàn: giá khách trả, phí, thuế khấu trừ và từng lần sàn chi tiền ' +
+    '(thay khoản "OTA trả" lấy ngày check-in từ Lark). Xem trước rồi mới ghi; trước khi ghi, Sheet tự sao lưu hai tab sổ.'));
+  var iF = el('input'), kqO = el('div');
+  iF.type = 'file'; iF.accept = '.csv,text/csv';
+  iF.addEventListener('change', function () { var tep = iF.files && iF.files[0]; if (tep) docFileOTA(tep, kqO); });
+  ko.appendChild(iF);
+  ko.appendChild(kqO);
+  box.appendChild(ko);
   byId('phu').hidden = false;
+}
+
+/* ---------------------------------------------------------------- đối soát OTA: đọc file trên máy */
+function docCSV(t) {
+  t = String(t || '').replace(/^\uFEFF/, '');
+  var hang = [], o = [], v = '', q = false;
+  for (var i = 0; i < t.length; i++) {
+    var c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { v += '"'; i++; } else q = false; } else v += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { o.push(v); v = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; o.push(v); hang.push(o); o = []; v = ''; }
+    else v += c;
+  }
+  if (v !== '' || o.length) { o.push(v); hang.push(o); }
+  return hang.filter(function (r) { return r.some(function (x) { return String(x).trim() !== ''; }); });
+}
+function soCSV(s) { s = String(s || '').replace(/[^\d.\-]/g, ''); return s ? Math.round(Number(s)) || 0 : 0; }
+function phongTheoSo(v) {
+  v = String(v || '').trim();
+  if (DL.phong.indexOf(v) >= 0) return v;
+  var so3 = (v.match(/\d{3}/) || [''])[0];
+  return (so3 && DL.phong.filter(function (p) { return p.indexOf(so3) >= 0; })[0]) || '';
+}
+// CSV lịch sử chi trả Airbnb: dòng "Payout" đứng trước các dòng (Reservation, Resolution…) của lần chi đó.
+function otaTuAirbnb(hang) {
+  var dau = hang[0].map(function (x) { return String(x).trim(); });
+  function cot(r, ten) { var i = dau.indexOf(ten); return i < 0 ? '' : String(r[i] == null ? '' : r[i]).trim(); }
+  var cotThue = dau.filter(function (t) { return /withh?eld|khấu trừ/i.test(t); });
+  function ngay(s) { var m = String(s || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? m[3] + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2) : ''; }
+  var bk = {}, thuTu = [], chi = null, khongMa = 0;
+  hang.slice(1).forEach(function (r) {
+    var loai = cot(r, 'Type');
+    if (loai === 'Payout') { chi = { gui: ngay(cot(r, 'Date')), ve: ngay(cot(r, 'Arriving by date')), ma: cot(r, 'Reference code') }; return; }
+    var ma = cot(r, 'Confirmation code');
+    if (!ma) { if (soCSV(cot(r, 'Amount'))) khongMa++; return; }
+    var b = bk[ma];
+    if (!b) {
+      var sk = soCSV(cot(r, 'Adults')) + soCSV(cot(r, 'Children'));
+      b = bk[ma] = { ma: ma, tin: cot(r, 'Listing'), vao: ngay(cot(r, 'Start date')), ra: ngay(cot(r, 'End date')), khach: cot(r, 'Guest'),
+        soKhach: sk ? String(sk) : '', gross: 0, phi: 0, thue: 0, chi: [], tt: '' };
+      thuTu.push(ma);
+    }
+    // Dòng đầu của booking có thể là khoản phụ thu (Resolution) thiếu thông tin: điền từ dòng sau.
+    if (!b.tin) b.tin = cot(r, 'Listing');
+    if (!b.vao) { b.vao = ngay(cot(r, 'Start date')); b.ra = ngay(cot(r, 'End date')); }
+    if (!b.khach) b.khach = cot(r, 'Guest');
+    if (!b.soKhach) { var sk2 = soCSV(cot(r, 'Adults')) + soCSV(cot(r, 'Children')); b.soKhach = sk2 ? String(sk2) : ''; }
+    if (/cancel/i.test(cot(r, 'Booking status'))) b.tt = 'huy';
+    b.gross += soCSV(cot(r, 'Gross earnings'));
+    b.phi += soCSV(cot(r, 'Service fee')) + soCSV(cot(r, 'Fast pay fee'));
+    cotThue.forEach(function (t) { b.thue += Math.abs(soCSV(cot(r, t))); });
+    var tienV = soCSV(cot(r, 'Amount')), gui = (chi && chi.gui) || ngay(cot(r, 'Date'));
+    if (tienV) b.chi.push({ ngay: (chi && chi.ve) || gui, soTien: tienV,
+      ghi: 'Airbnb ' + (loai === 'Reservation' ? 'chi' : loai) + ' gửi ' + ngayVN(gui) + (chi && chi.ma ? ' · mã chi ' + chi.ma : '') });
+  });
+  var ds = thuTu.map(function (m) {
+    var b = bk[m];
+    if (b.tt === 'huy') b.ghiChu = b.chi.reduce(function (a, c) { return a + c.soTien; }, 0) > 0 ? 'Khách huỷ, Airbnb vẫn trả theo chính sách huỷ' : 'Khách huỷ';
+    return b;
+  });
+  return { nguon: 'Airbnb', ds: ds, khongMa: khongMa };
+}
+// File đối soát dạng bảng (Agoda…): Nguồn, Mã đặt, Mã trong sổ, Phòng, Check-in, Check-out, Khách, Số khách, Doanh thu,
+// Phí nền tảng, Thuế khấu trừ, Chi trả ("yyyy-mm-dd|số tiền|ghi chú; …"), Ghi chú.
+function otaTuBang(hang) {
+  var dau = hang[0].map(function (x) { return String(x).trim(); });
+  function cot(r, ten) { var i = dau.indexOf(ten); return i < 0 ? '' : String(r[i] == null ? '' : r[i]).trim(); }
+  var nguon = {}, ds = hang.slice(1).map(function (r) {
+    nguon[nhomNguon(cot(r, 'Nguồn'))] = true;
+    return { ma: cot(r, 'Mã đặt'), maCu: cot(r, 'Mã trong sổ'), phong: phongTheoSo(cot(r, 'Phòng')), vao: cot(r, 'Check-in'), ra: cot(r, 'Check-out'),
+      khach: cot(r, 'Khách'), soKhach: cot(r, 'Số khách'), gross: soCSV(cot(r, 'Doanh thu')), phi: soCSV(cot(r, 'Phí nền tảng')),
+      thue: soCSV(cot(r, 'Thuế khấu trừ')), ghiChu: cot(r, 'Ghi chú'),
+      chi: cot(r, 'Chi trả').split(';').map(function (x) {
+        var p = x.split('|');
+        return { ngay: String(p[0] || '').trim(), soTien: soCSV(p[1]), ghi: String(p.slice(2).join('|') || '').trim() };
+      }).filter(function (c) { return c.ngay && c.soTien; }) };
+  });
+  var n = Object.keys(nguon);
+  if (n.length !== 1 || NGUON_OTA.indexOf(n[0]) < 0) throw new Error('Cột "Nguồn" phải là một sàn (Agoda, Airbnb, Booking.com, Go2joy) cho cả file.');
+  return { nguon: n[0], ds: ds, khongMa: 0 };
+}
+function docFileOTA(tep, hop) {
+  hop.textContent = '';
+  if (tep.size > 5 * 1024 * 1024) { hop.appendChild(el('p', 'loiForm', 'File lớn quá 5 MB.')); return; }
+  var fr = new FileReader();
+  fr.onload = function () {
+    var f;
+    try {
+      var hang = docCSV(fr.result);
+      if (hang.length < 2) throw new Error('File không có dòng nào.');
+      var dau = hang[0].map(function (x) { return String(x).trim(); });
+      if (dau.indexOf('Confirmation code') >= 0 && dau.indexOf('Gross earnings') >= 0) f = otaTuAirbnb(hang);
+      else if (dau.indexOf('Mã đặt') >= 0 && dau.indexOf('Doanh thu') >= 0) f = otaTuBang(hang);
+      else throw new Error('Không nhận ra file. Cần file CSV lịch sử chi trả của Airbnb, hoặc file đối soát có cột "Mã đặt", "Doanh thu".');
+    } catch (e) { hop.appendChild(el('p', 'loiForm', e.message)); return; }
+    veNhapOTA(f, hop, tep.name);
+  };
+  fr.onerror = function () { hop.appendChild(el('p', 'loiForm', 'Không đọc được file.')); };
+  fr.readAsText(tep);
+}
+function veNhapOTA(f, hop, ten) {
+  hop.textContent = '';
+  function hangO() { var h = el('div', 'hangDt'); h.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0'; return h; }
+  var cd = caiDat(), luu = (SO_DL && SO_DL.otaPhong) || {}, chon = {};
+  hop.appendChild(el('p', 'nhoNhe', ten + ': ' + f.ds.length + ' booking ' + f.nguon + (f.khongMa ? ' · ' + f.khongMa + ' dòng tiền không có mã booking (không nhập)' : '') + '.'));
+  var tin = [];
+  f.ds.forEach(function (b) { if (b.tin && tin.indexOf(b.tin) < 0) tin.push(b.tin); });
+  if (tin.length) {
+    hop.appendChild(el('div', 'nhoNhe', 'Tin đăng Airbnb là phòng nào:'));
+    tin.forEach(function (t) {
+      var h = hangO(), s = el('select');
+      s.appendChild(el('option', null, '— chọn phòng —')).value = '';
+      DL.phong.forEach(function (p) { s.appendChild(el('option', null, tenGon(p))).value = p; });
+      s.value = luu[t] || '';
+      chon[t] = s;
+      h.appendChild(el('span', null, t + ' (' + f.ds.filter(function (b) { return b.tin === t; }).length + ')'));
+      h.appendChild(s);
+      hop.appendChild(h);
+    });
+  }
+  // Tài khoản nhận tiền của sàn: mặc định là tài khoản hay dùng nhất ở các khoản "OTA trả" của sàn này.
+  var dem = {};
+  (SO_DL ? SO_DL.thu : []).forEach(function (t) {
+    var s = soCua(t.ma);
+    if (t.loai === 'OTA trả' && t.taiKhoan && s && nhomNguon(s.nguon) === f.nguon) dem[t.taiKhoan] = (dem[t.taiKhoan] || 0) + 1;
+  });
+  var hay = Object.keys(dem).sort(function (a, b) { return dem[b] - dem[a]; })[0] || '';
+  var hT = hangO(), sTk = el('select');
+  sTk.appendChild(el('option', null, '(giữ như trong sổ)')).value = '';
+  (cd.taiKhoan || []).forEach(function (t) { sTk.appendChild(el('option', null, t)).value = t; });
+  sTk.value = hay && (cd.taiKhoan || []).indexOf(hay) >= 0 ? hay : '';
+  hT.appendChild(el('b', null, 'Tiền ' + f.nguon + ' về tài khoản'));
+  hT.appendChild(sTk);
+  hop.appendChild(hT);
+  var cTong = null;
+  if (f.nguon === 'Airbnb') {
+    var l = el('label', 'nhoNhe');
+    cTong = el('input'); cTong.type = 'checkbox'; cTong.checked = true;
+    l.appendChild(cTong);
+    l.appendChild(document.createTextNode(' Xoá các dòng "Tổng doanh thu" Airbnb theo tháng nhập từ Lark (file đã có từng booking); sau này nhập Lark sẽ bỏ qua dòng tổng Airbnb.'));
+    hop.appendChild(l);
+  }
+  var kq = el('div');
+  function goi(ghi) {
+    var map = {}, thieu = [];
+    tin.forEach(function (t) { map[t] = chon[t].value; if (!map[t]) thieu.push(t); });
+    if (thieu.length) { kq.textContent = ''; kq.appendChild(el('p', 'loiForm', 'Chọn phòng cho: ' + thieu.join(', '))); return; }
+    var ds = f.ds.map(function (b) {
+      return { ma: b.ma, maCu: b.maCu || '', phong: b.tin ? map[b.tin] : b.phong, vao: b.vao, ra: b.ra, khach: b.khach, soKhach: b.soKhach,
+        gross: b.gross, phi: b.phi, thue: b.thue, ghiChu: b.ghiChu || '', chi: b.chi };
+    });
+    kq.textContent = '';
+    kq.appendChild(el('p', 'nhoNhe', ghi ? '⏳ Đang ghi vào sổ…' : '⏳ Đang so với sổ…'));
+    goiApi({ hanh: 'nhapOTA', nguon: f.nguon, ds: ds, ghi: ghi, taiKhoan: sTk.value, thayTong: !!(cTong && cTong.checked), otaPhong: tin.length ? map : null })
+      .then(function (q) { veKqOTA(q, kq, function () { goi(true); }); }, function (e) { kq.textContent = ''; kq.appendChild(el('p', 'loiForm', 'Chưa nhập được: ' + e.message)); });
+  }
+  hop.appendChild(nut('Xem trước', 'nutNho', function () { goi(false); }));
+  hop.appendChild(kq);
+}
+function veKqOTA(q, hop, ghiTiep) {
+  hop.textContent = '';
+  var bo = [q.boQua ? q.boQua + ' booking huỷ không có đồng nào' : '', q.thieuPhong ? q.thieuPhong + ' booking không rõ phòng' : '',
+    q.giuTong ? q.giuTong + ' dòng tổng có khoản tự nhập (giữ lại)' : ''].filter(Boolean);
+  hop.appendChild(el('p', q.ghi ? 'trongOk' : 'nhoNhe', (q.ghi ? '✓ Đã ghi: ' : 'Sẽ ') + 'sửa ' + q.capNhat + ' booking đã có, thêm ' + q.moi + ' booking mới' +
+    (q.xoaTong ? ', xoá ' + q.xoaTong + ' dòng tổng tháng từ Lark (' + tien(q.xoaTongTien) + ')' : '') + (bo.length ? '. Bỏ qua: ' + bo.join(', ') : '') + '.'));
+  hop.appendChild(el('p', 'nhoNhe', 'Doanh thu (giá khách trả) của các booking này: ' + tien(q.grossCu + q.xoaTongTien) + ' → ' + tien(q.grossMoi) +
+    '. Tiền ' + q.nguon + ' đã chi: ' + tien(q.nhanCu + q.xoaTongNhan) + ' → ' + tien(q.nhanMoi) +
+    (q.chuaChi ? '. Còn chờ sàn chi: ' + q.chuaChi + ' booking (' + tien(q.conPhaiThu) + ')' : '') +
+    (q.thuTay ? '. Giữ nguyên ' + q.thuTay + ' khoản bạn tự nhập trên trang' : '') + '.'));
+  if (!q.ghi) {
+    (q.mau || []).forEach(function (m) {
+      hop.appendChild(el('div', 'nhoNhe', ngayVN(m[0]) + ' · ' + m[1] + ' · ' + m[2] + ' · ' + (m[3] == null ? 'mới ' : tien(m[3]) + ' → ') + tien(m[4]) +
+        ' · đã chi ' + (m[5] == null ? '' : tien(m[5]) + ' → ') + tien(m[6]) + (m[7] ? ' (lần cuối ' + ngayVN(m[7]) + ')' : ' (chưa chi)')));
+    });
+    if (q.capNhat || q.moi || q.xoaTong) hop.appendChild(nut('Ghi vào sổ', 'nutLon', ghiTiep));
+  } else {
+    if (q.saoLuu) hop.appendChild(el('p', 'nhoNhe', 'Bản sao lưu trước khi ghi: tab ẩn "' + q.saoLuu + ' · …" trong Sheet.'));
+    SO_DL = null;
+    taiSo(true).then(function () { if (CHON === 'tien') ve(); });
+  }
 }
 function nhapLark(nam, ghi, hop) {
   hop.textContent = '';
@@ -1134,7 +1329,8 @@ function nhapLark(nam, ghi, hop) {
     hop.textContent = '';
     hop.appendChild(el('p', ghi ? 'trongOk' : 'nhoNhe', (ghi ? '✓ Đã nhập ' : 'Sẽ nhập ') + q.moi + ' dòng năm ' + q.nam + ' (' + tien(q.tien) + ')' +
       (q.ghep ? ', gắn ' + q.ghep + ' dòng vào booking đã có trên web' : '') + '. Bỏ qua: ' + q.cuaWeb + ' dòng web tự gửi, ' + q.daCo + ' dòng đã nhập trước' +
-      (q.nhap ? ', ' + q.nhap + ' dòng nháp (chú thích bắt đầu bằng "Nháp")' : '') + (q.loi ? ', ' + q.loi + ' dòng không có ngày' : '') + '.'));
+      (q.nhap ? ', ' + q.nhap + ' dòng nháp (chú thích bắt đầu bằng "Nháp")' : '') +
+      (q.tongAirbnb ? ', ' + q.tongAirbnb + ' dòng tổng Airbnb (sổ đã có từng booking từ file Airbnb)' : '') + (q.loi ? ', ' + q.loi + ' dòng không có ngày' : '') + '.'));
     if (!ghi) {
       (q.mau || []).forEach(function (m) { hop.appendChild(el('div', 'nhoNhe', ngayVN(m[0]) + ' · ' + m[1] + ' · ' + m[2] + ' · ' + tien(m[3]) + (m[4] ? ' · ' + m[4] : ''))); });
       if (q.moi || q.ghep) hop.appendChild(nut('Nhập ' + q.moi + ' dòng vào sổ', 'nutLon', function () { nhapLark(nam, true, hop); }));
