@@ -1115,7 +1115,7 @@ function moCaiDatSo() {
   var k = el('div', 'khoiSo');
   k.appendChild(el('h4', null, '⇪ Nhập doanh thu từ Lark'));
   k.appendChild(el('p', 'nhoNhe', 'Đọc bảng DOANH THU bên Lark (chỉ đọc, không sửa gì bên Lark) và thêm vào sổ các dòng của năm đã chọn. ' +
-    'Bỏ qua dòng do trang này tự gửi sang Lark và dòng đã nhập lần trước; dòng trùng booking của web (cùng phòng, cùng ngày) thì gắn vào booking đó.'));
+    'Bỏ qua dòng do trang này tự gửi sang Lark, dòng đã nhập lần trước và dòng nháp (chú thích bắt đầu bằng "Nháp"); dòng trùng booking của web (cùng phòng, cùng ngày) thì gắn vào booking đó.'));
   var hN = el('div', 'hangDt'), iNam = el('input');
   iNam.type = 'number'; iNam.value = String(new Date(homNay() * 60000).getUTCFullYear()); iNam.style.width = '90px';
   hN.appendChild(el('b', null, 'Năm'));
@@ -1134,7 +1134,7 @@ function nhapLark(nam, ghi, hop) {
     hop.textContent = '';
     hop.appendChild(el('p', ghi ? 'trongOk' : 'nhoNhe', (ghi ? '✓ Đã nhập ' : 'Sẽ nhập ') + q.moi + ' dòng năm ' + q.nam + ' (' + tien(q.tien) + ')' +
       (q.ghep ? ', gắn ' + q.ghep + ' dòng vào booking đã có trên web' : '') + '. Bỏ qua: ' + q.cuaWeb + ' dòng web tự gửi, ' + q.daCo + ' dòng đã nhập trước' +
-      (q.loi ? ', ' + q.loi + ' dòng không có ngày' : '') + '.'));
+      (q.nhap ? ', ' + q.nhap + ' dòng nháp (chú thích bắt đầu bằng "Nháp")' : '') + (q.loi ? ', ' + q.loi + ' dòng không có ngày' : '') + '.'));
     if (!ghi) {
       (q.mau || []).forEach(function (m) { hop.appendChild(el('div', 'nhoNhe', ngayVN(m[0]) + ' · ' + m[1] + ' · ' + m[2] + ' · ' + tien(m[3]) + (m[4] ? ' · ' + m[4] : ''))); });
       if (q.moi || q.ghep) hop.appendChild(nut('Nhập ' + q.moi + ' dòng vào sổ', 'nutLon', function () { nhapLark(nam, true, hop); }));
