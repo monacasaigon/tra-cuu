@@ -338,11 +338,12 @@
 </div>
 <div class="toast" id="toast" hidden></div>
 
+<script src="so.js?v=2026-12-14c"></script>
 <script>
 /* API: web app Apps Script (Execute as me, Anyone), hàm doPost. Mọi thao tác kèm khoá bí mật của chủ nhà. */
 var API = 'https://script.google.com/macros/s/AKfycbxlyugzghvFzZNkScF2WmAJDVKNSbyo2CA06NLzREdQJ3chM_xY87QUMlzLMkPrdPNU/exec';
 /* Phiên bản trang: đổi mỗi lần sửa trang. Tab mở lâu (vd trên điện thoại) tự dò bản trên GitHub, khác thì hiện nút tải lại. */
-var BAN_TRANG = '2026-12-14b';
+var BAN_TRANG = '2026-12-14c';
 /* Khoá nằm sau dấu # của link (không gửi lên máy chủ GitHub), lưu lại trên máy rồi xoá khỏi thanh địa chỉ. */
 var KHO_KHOA = 'monacaQuanLyKhoa', KHO_DL = 'monacaQuanLyDL';
 function layKhoa(s) { var m = String(s || '').match(/(?:khoa=)?([0-9a-f]{32,})/i); return m ? m[1].toLowerCase() : ''; }
@@ -531,15 +532,24 @@ function veThanh(thanh, doan, laQua, doc) {
 function veChonPhong() {
   var box = byId('chonPhong');
   box.textContent = '';
-  [['hop', '📋 Tổng hợp'], ['tat', 'Tất cả phòng']].concat(DL.phong.map(function (p) { return [p, tenGon(p)]; })).forEach(function (x) {
-    var b = nut(x[1], (x[0] === 'tat' || x[0] === 'hop' ? 'tat ' : '') + (CHON === x[0] ? 'on' : ''), function () { CHON = x[0]; veChonPhong(); ve(); });
-    if (x[0] !== 'tat' && x[0] !== 'hop') datMau(b, x[0]);
+  [['hop', '📋 Tổng hợp'], ['tat', 'Tất cả phòng']].concat(DL.phong.map(function (p) { return [p, tenGon(p)]; }), [['tien', '💰 Doanh thu']]).forEach(function (x) {
+    var chung = x[0] === 'tat' || x[0] === 'hop' || x[0] === 'tien';
+    var b = nut(x[1], (chung ? 'tat ' : '') + (CHON === x[0] ? 'on' : ''), function () { CHON = x[0]; veChonPhong(); ve(); });
+    if (!chung) datMau(b, x[0]);
     box.appendChild(b);
   });
 }
 
 function tatCa() { return CHON === 'tat' || CHON === 'hop'; }
 function ve() {
+  var cheTien = CHON === 'tien';
+  byId('manChinh').classList.toggle('cheDoTien', cheTien);
+  if (cheTien) {
+    byId('viecNgay').hidden = true;
+    byId('demTrong').hidden = true;
+    veDoanhThu(byId('lich'));
+    return;
+  }
   var d = new Date(THANG * 60000);
   byId('tenThang').textContent = 'Tháng ' + (d.getUTCMonth() + 1) + '/' + d.getUTCFullYear();
   var lich = byId('lich');
@@ -1051,6 +1061,7 @@ function veTongQuan(lich) {
 /* ------------------------------ Bảng một ngày ------------------------------ */
 function moNgay(p, ngay) {
   NGAY_MO = { p: p, ngay: ngay };
+  byId('ngang').dataset.hoSo = '';
   var hn = homNay(), doan = trongNgay(p, ngay), mt = moTaNgay(doan), box = datMau(byId('ngang'), p);
   box.textContent = '';
   var dau = el('div', 'dongX');
@@ -1099,7 +1110,7 @@ function moNgay(p, ngay) {
   if (!tatCa()) ve();
 }
 
-function dongPhu() { byId('phu').hidden = true; NGAY_MO = null; if (DL && !tatCa()) ve(); }
+function dongPhu() { byId('phu').hidden = true; NGAY_MO = null; byId('ngang').dataset.hoSo = ''; if (DL && !tatCa()) ve(); }
 
 /* ------------------------------ Chỉnh giờ kín trong một ngày ------------------------------
    Chủ nhà ghi đúng các khung giờ phòng kín trong một ngày. Trang tự cắt mọi dòng phủ qua ngày đó: phần trước và sau ngày giữ
@@ -1182,6 +1193,7 @@ function uuTienGiu(r) { return loai(r) === 'airbnb' ? 0 : coKhach(r) ? 1 : laDon
 function gioMoc(m) { return m >= 1440 ? '24:00' : gioPhut(m); }
 
 function moChinhNgay(p, ngay) {
+  byId('ngang').dataset.hoSo = '';
   var box = datMau(byId('ngang'), p);
   var kin = gopKhoang(trongNgay(p, ngay).map(function (d) { return [d.a, d.b]; }));
   box.textContent = '';
@@ -1414,10 +1426,13 @@ function theLuot(r) {
   dong('Mã đặt phòng', t.ma);
   dong('Ghi chú', t.ghi);
   if (ct.firstChild) the.appendChild(ct);
+  var tienThe = laKhach(r) ? tienTrenThe(r) : null;
+  if (tienThe) the.appendChild(tienThe);
   var hang = el('div', 'nut');
   if (r.dang) hang.appendChild(el('span', 'nhoNhe', 'đang lưu…'));
   else {
     hang.appendChild(nut(laKhoaTron(r) ? '✎ Chỉnh giờ · thêm khách' : '✎ Sửa giờ · thông tin', 'nutNho', function () { moBooking({ r: r }); }));
+    if (laKhach(r)) hang.appendChild(nut('💰 Tiền · hồ sơ', 'nutNho', function () { moHoSo({ r: r }); }));
     hang.appendChild(nut(coKhach(r) || lo === 'airbnb' ? 'Huỷ booking' : 'Mở khoá cả lệnh', 'nutNho', function () {
       xoaKhoi({ loai: lo, phong: r.phong, bd: bd, kt: kt, dong: [r] });
     }));
@@ -1499,6 +1514,7 @@ function laKhoaTron(r) { return !coKhach(r) && loai(r) === 'tu' && !docGhi(r.ghi
      vẫn nhận ra dòng; vượt ra ngoài thì cảnh báo, vì khách huỷ / đổi trên Airbnb sẽ phải sửa tay.
    - Khoá trơn: giờ mới thay phần khoá của các đêm đó, đêm ngoài khoảng vẫn khoá. Ghi tên khách thì thành booking riêng. */
 function moBooking(o) {
+  byId('ngang').dataset.hoSo = '';
   var cu = o.r || null, t = cu ? docGhi(cu.ghiChu) : (o.nhap || {}), dien = o.nhap || t;
   var phong = cu ? cu.phong : o.phong || '', hn = homNay();
   var bd0 = cu ? phut(cu.bd) : o.bd != null ? o.bd : hn + DL.gioNhan * 60 - GIO_CHUAN_BI;
@@ -1763,7 +1779,7 @@ function luuBooking(h) {
     .concat(sua.filter(function (s) { return s.moi; }).map(function (s) { return s.moi; }), them);
   var xem = NGAY_MO && NGAY_MO.p === h.phong && NGAY_MO.ngay >= dauNgay(h.bd) && NGAY_MO.ngay < h.kt ? NGAY_MO.ngay : dauNgay(h.bd);
   THANG = dauThang(xem);
-  if (CHON !== 'hop') CHON = h.phong;
+  if (CHON !== 'hop') CHON = h.phong;   // kể cả từ chế độ Doanh thu: về lịch phòng vừa lưu
   veChonPhong();
   doiDuLieu();
   moNgay(h.phong, xem);
@@ -1782,6 +1798,21 @@ function luuBooking(h) {
 
 function xoaKhoi(k) {
   var ten = tenKhach(k.dong[0]), laBk = !!ten || k.loai === 'airbnb';
+  /* Booking đã ghi tiền trong sổ doanh thu: huỷ kèm ghi hoàn cọc (toàn bộ / một phần / không), sổ giữ lại booking "Đã huỷ". */
+  var ma = laBk ? maCuaKhoi(k) : '';
+  if (ma && !k.boQuaSo) {
+    if (!SO_DL) {
+      bao('Đang xem sổ doanh thu…', 2500);
+      taiSo(false).then(function () { xoaKhoi(k); }, function () { k.boQuaSo = true; xoaKhoi(k); });
+      return;
+    }
+    var s = soCua(ma);
+    if (s && s.tt !== 'Đã huỷ' && tinhSo(s).daNhan > 0) {
+      var tatCaDong = dongCuaMa(ma).filter(function (r) { return !r.dang; });
+      huyCoTien({ loai: k.loai, phong: k.phong, bd: k.bd, kt: k.kt, dong: tatCaDong.length ? tatCaDong : k.dong }, ma);
+      return;
+    }
+  }
   var hoi = (laBk ? 'Huỷ booking ' + (ten ? ten + ' · ' : '') : 'Mở khoá cả lệnh ') + tenGon(k.phong) + ': ' + moc(k.bd + chuanBiCua(k.dong[0])) + ' → ' + moc(k.kt - donCua(k.dong[0])) + '?' +
     '\nChỉ muốn đổi giờ một ngày thì bấm "Không" rồi dùng nút Chỉnh giờ kín trong ngày này.';
   if (k.loai === 'airbnb') hoi += '\n\nXoá ở đây chỉ mở phòng trên trang tra cứu, lượt đặt trên Airbnb vẫn giữ nguyên.';
@@ -1789,7 +1820,10 @@ function xoaKhoi(k) {
   if (!coBanChan && k.loai !== 'airbnb' && ten) hoi += '\n\nNếu đã khoá ngày này trên Airbnb thì nhớ mở khoá trên Airbnb nữa.';
   if (coBanChan) hoi += '\n\nCó ngày đã chặn trên Airbnb: nhớ mở chặn trên Airbnb nữa, nếu không lần đồng bộ sau sẽ không tự khoá lại nhưng Airbnb vẫn chặn.';
   xacNhan(hoi, laBk ? 'Huỷ booking' : 'Mở khoá cả lệnh', function () {
-    var dsXoa = k.dong.slice();
+    /* Lịch có thể vừa tự tải lại trong lúc hỏi: tìm lại dòng theo số dòng + chữ ký. */
+    var khoa = k.dong.map(function (r) { return r.dong + '|' + r.chuKy; });
+    var dsXoa = DL.dong.filter(function (r) { return khoa.indexOf(r.dong + '|' + r.chuKy) >= 0; });
+    if (!dsXoa.length) dsXoa = k.dong.slice();
     DL.dong = DL.dong.filter(function (x) { return dsXoa.indexOf(x) < 0; });
     doiDuLieu();
     if (NGAY_MO) moNgay(NGAY_MO.p, NGAY_MO.ngay); else dongPhu();
@@ -1852,6 +1886,7 @@ function soVoiNiemYet(phong, goi, gia) {
 }
 
 function moFlash() {
+  byId('ngang').dataset.hoSo = '';
   NGAY_MO = null;
   var box = byId('ngang');
   box.style.setProperty('--mp', '#E11D48');
@@ -1900,7 +1935,7 @@ function docGia(s) {
 }
 function moFormFlash(f) {
   var moi = !f, box = byId('ngang'), hn = iso(homNay());
-  f = f || { id: Math.random().toString(16).slice(2, 10), phong: !tatCa() ? [CHON] : [], tu: hn, den: hn,
+  f = f || { id: Math.random().toString(16).slice(2, 10), phong: !tatCa() && CHON !== 'tien' ? [CHON] : [], tu: hn, den: hn,
     gia: [null, null, null, null], het: hn + 'T23:59', ten: '' };
   box.textContent = '';
   var dau = el('div', 'dongX');
@@ -2056,7 +2091,7 @@ function doiDuLieu() { tinhKhoi(); ve(); luuDem(); }
 function veLai() {
   tinhKhoi();
   ve();
-  var dangSua = byId('ngang').querySelector('form') || /Xác nhận/.test((byId('ngang').querySelector('h3') || {}).textContent || '');
+  var dangSua = byId('ngang').querySelector('form') || byId('ngang').dataset.hoSo || /Xác nhận/.test((byId('ngang').querySelector('h3') || {}).textContent || '');
   if (NGAY_MO && !byId('phu').hidden && !dangSua) moNgay(NGAY_MO.p, NGAY_MO.ngay);
 }
 /* Lưu bản lịch gần nhất trên máy để lần sau mở trang hiện ngay, rồi tự tải bản mới. */
@@ -2064,7 +2099,7 @@ function luuDem() { try { localStorage.setItem(KHO_DL, JSON.stringify(DL)); } ca
 function napDL(dl) {
   DL = dl;
   byId('linkSheet').href = DL.linkSheet;
-  if (!tatCa() && DL.phong.indexOf(CHON) < 0) CHON = 'tat';
+  if (!tatCa() && CHON !== 'tien' && DL.phong.indexOf(CHON) < 0) CHON = 'tat';
   luuDem();
 }
 var DANG_TAI = false;
@@ -2076,12 +2111,14 @@ function taiLai(baoXong, sauDo) {
   n.disabled = true;
   n.textContent = 'Đang tải…';
   goiApi({ hanh: 'duLieu' }).then(function (dl) {
-    var lanDau = !DL;
+    var lanDau = !DL, thangCu = DL ? dauThang(homNay()) : 0;
     if (!lanDau && lanGhi !== SO_GHI) return;   // có thao tác lưu chen vào lúc đang tải: bản tải về đã cũ
     napDL(dl);
-    if (lanDau) THANG = dauThang(homNay());
+    /* Bản lưu trên máy từ tháng trước (vd mở trang ngày 1): đang xem "tháng này" cũ thì sang tháng mới. */
+    if (lanDau || (THANG === thangCu && dauThang(homNay()) !== thangCu)) THANG = dauThang(homNay());
     veChonPhong();
     veLai();
+    if (SO_DL) taiSo(true).then(function () { if (CHON === 'tien') ve(); }, function () {});
     if (baoXong) bao('Đã tải lịch mới nhất.');
   }, function (e) {
     if (!KHOA) return;
@@ -2125,7 +2162,7 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !b
 byId('nutBooking').addEventListener('click', function () {
   if (!DL) return;
   NGAY_MO = null;
-  moBooking({ phong: tatCa() ? '' : CHON });
+  moBooking({ phong: tatCa() || CHON === 'tien' ? '' : CHON });
 });
 /* Quay lại trang (vd từ app khác trên điện thoại) thì tải lại cho chắc. */
 document.addEventListener('visibilitychange', function () {
