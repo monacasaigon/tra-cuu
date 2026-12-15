@@ -403,6 +403,24 @@ function veHoSo(ma, nhap) {
   kT.appendChild(nutT);
   f.appendChild(kT);
 
+  /* ---- chứng từ đặt phòng: thư xác nhận của sàn (Agoda tự lấy từ Gmail qua menu trong Sheet), hợp đồng, hoá đơn… */
+  var fileCT = docFile(nhap && 'fileCT' in nhap ? nhap.fileCT : s.fileCT), boCT = [];
+  var kC = el('div', 'khoiSo');
+  kC.appendChild(el('h4', null, '🧾 Chứng từ đặt phòng'));
+  if (!fileCT.length && nhomNguon(s.nguon) === 'Agoda') kC.appendChild(el('p', 'nhoNhe',
+    'Thư xác nhận của Agoda: trong Google Sheet bấm menu 🏡 Homestay → Lấy chứng từ Agoda từ Gmail.'));
+  var hopCT = el('div', 'dsFile');
+  function veCT() {
+    veDsFile(hopCT, fileCT, function (i) { boCT.push(fileCT[i].id); fileCT.splice(i, 1); veCT(); });
+  }
+  veCT();
+  kC.appendChild(hopCT);
+  kC.appendChild(nut('📎 Thêm chứng từ', 'nutNho', function () {
+    chonTaiFile('chungTu', [String(vao).slice(0, 10), soPhong(s.phong), s.nguon || 'booking', s.maDat || ''].filter(Boolean).join(' · '),
+      String(vao).slice(0, 7), hopCT, fileCT, veCT);
+  }));
+  f.appendChild(kC);
+
   /* ---- khách & giấy tờ */
   var kK = el('div', 'khoiSo');
   kK.appendChild(el('h4', null, '🪪 Khách & giấy tờ'));
@@ -477,7 +495,7 @@ function veHoSo(ma, nhap) {
 
   f.addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var e = f.elements, truong = { loaiGT: loaiGT, fileGT: ghiFile(fileGT) };
+    var e = f.elements, truong = { loaiGT: loaiGT, fileGT: ghiFile(fileGT), fileCT: ghiFile(fileCT) };
     ['hoTen', 'soGT', 'ngaySinh', 'quocTich', 'email', 'diaChi', 'hdTen', 'hdMst', 'hdEmail', 'hdDiaChi', 'ghi', 'ngayHuy', 'lyDoHuy']
       .forEach(function (k) { if (e[k]) truong[k] = e[k].value.trim(); });
     if (x.ota && !x.huy) {
@@ -494,7 +512,7 @@ function veHoSo(ma, nhap) {
     var cu = {};
     for (var k in s) cu[k] = s[k];
     for (k in truong) s[k] = truong[k];
-    var bo = boGT.slice();
+    var bo = boGT.concat(boCT);
     xepHang(function () { return { hanh: 'luuSo', ma: ma, truong: truong }; }, function (kq) {
       datSo(kq.so);
       boTepDrive(bo);
