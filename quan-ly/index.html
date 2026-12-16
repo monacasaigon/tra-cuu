@@ -338,12 +338,12 @@
 </div>
 <div class="toast" id="toast" hidden></div>
 
-<script src="so.js?v=2026-12-14f"></script>
+<script src="so.js?v=2026-12-16a"></script>
 <script>
 /* API: web app Apps Script (Execute as me, Anyone), hàm doPost. Mọi thao tác kèm khoá bí mật của chủ nhà. */
 var API = 'https://script.google.com/macros/s/AKfycbxlyugzghvFzZNkScF2WmAJDVKNSbyo2CA06NLzREdQJ3chM_xY87QUMlzLMkPrdPNU/exec';
 /* Phiên bản trang: đổi mỗi lần sửa trang. Tab mở lâu (vd trên điện thoại) tự dò bản trên GitHub, khác thì hiện nút tải lại. */
-var BAN_TRANG = '2026-12-14f';
+var BAN_TRANG = '2026-12-16a';
 /* Khoá nằm sau dấu # của link (không gửi lên máy chủ GitHub), lưu lại trên máy rồi xoá khỏi thanh địa chỉ. */
 var KHO_KHOA = 'monacaQuanLyKhoa', KHO_DL = 'monacaQuanLyDL';
 function layKhoa(s) { var m = String(s || '').match(/(?:khoa=)?([0-9a-f]{32,})/i); return m ? m[1].toLowerCase() : ''; }
@@ -2082,7 +2082,8 @@ function chayHang() {
 function trangThai(vuaXong) {
   var t = byId('trangThai');
   clearTimeout(henXong);
-  if (HANG.length) t.textContent = '⏳ Đang lưu…';
+  if (ANH_DANG) t.textContent = '⏳ Đang tải ' + ANH_DANG + ' ảnh…';
+  else if (HANG.length) t.textContent = '⏳ Đang lưu…';
   else if (vuaXong) { t.textContent = '✓ Đã lưu'; henXong = setTimeout(function () { t.textContent = ''; }, 2500); }
   else t.textContent = '';
 }
@@ -2164,10 +2165,14 @@ byId('nutBooking').addEventListener('click', function () {
   NGAY_MO = null;
   moBooking({ phong: tatCa() || CHON === 'tien' ? '' : CHON });
 });
-/* Quay lại trang (vd từ app khác trên điện thoại) thì tải lại cho chắc. */
+/* Quay lại trang (vd từ app khác trên điện thoại) thì tải lại cho chắc — trừ khi chỉ rời đi chốc lát (chọn / chụp ảnh giấy tờ,
+   chứng từ): khi đó tải lại cả lịch lẫn sổ chỉ làm chậm việc tải ảnh. */
+var LUC_AN = 0;
 document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState === 'visible' && DL && KHOA) taiLai(false);
-  if (document.visibilityState === 'visible') kiemBanMoi();
+  if (document.visibilityState === 'hidden') { LUC_AN = Date.now(); return; }
+  var vuaChonAnh = Date.now() - CHON_FILE < 10 * 60000;
+  if (DL && KHOA && !vuaChonAnh && Date.now() - LUC_AN > 60000) taiLai(false);
+  if (!vuaChonAnh) kiemBanMoi();
 });
 function kiemBanMoi() {
   fetch(location.pathname, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
