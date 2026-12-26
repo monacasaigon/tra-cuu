@@ -23,6 +23,9 @@ var TT_LOC = [['chua', 'Chưa nhận tiền'], ['con', 'Còn phải thu'], ['du'
     '#manChinh.cheDoTien .thanhThang, #manChinh.cheDoTien .chuGiai, #manChinh.cheDoTien .nutMoi, #manChinh.cheDoTien .demTrong { display: none; }' +
     '.hoSo .khoiSo { border: 1px solid var(--vach); border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: #FAFAFA; }' +
     '.hoSo .khoiSo > h4 { margin: 0 0 6px; font-size: 15px; }' +
+    '.hoSo .dongLark { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 7px 0; border-top: 1px dashed var(--vach); font-size: 13px; }' +
+    '.hoSo .dongLark .nhanLark { font-size: 11.5px; padding: 1px 7px; border-radius: 6px; background: #E5E7EB; white-space: nowrap; }' +
+    '.hoSo .dongLark.tay .nhanLark { background: #FDE68A; }' +
     '.hoSo details > summary { cursor: pointer; font-weight: 800; font-size: 15px; }' +
     '.dongTien { display: flex; gap: 8px; align-items: center; justify-content: space-between; border-bottom: 1px dashed var(--vach); padding: 6px 0; font-size: 14px; }' +
     '.dongTien:last-child { border-bottom: 0; }' +
@@ -476,6 +479,47 @@ function moHoSo(o) {
   });
 }
 
+function timLark(ma, hop, nutTim) {
+  nutTim.disabled = true;
+  hop.textContent = '';
+  hop.appendChild(el('p', 'nhoNhe', '⏳ Đang tìm bên Lark…'));
+  goiApi({ hanh: 'larkTim', ma: ma }).then(function (kq) {
+    nutTim.disabled = false;
+    veDongLark(ma, hop, kq.dong || []);
+  }, function (e) {
+    nutTim.disabled = false;
+    hop.textContent = '';
+    hop.appendChild(el('p', 'loiForm', e.message));
+  });
+}
+function veDongLark(ma, hop, ds) {
+  hop.textContent = '';
+  if (!ds.length) { hop.appendChild(el('p', 'nhoNhe', 'Bên Lark không có dòng nào cùng phòng quanh ngày check-in (± 1 ngày).')); return; }
+  var soTay = ds.filter(function (d) { return d.ai === 'tay'; }).length, coWeb = ds.some(function (d) { return d.ai === 'web'; });
+  hop.appendChild(el('p', 'nhoNhe', ds.length + ' dòng cùng phòng quanh ngày check-in' +
+    (soTay && coWeb ? '. Có cả dòng web tự ghi và dòng nhập tay: nếu cùng một booking thì xoá dòng nhập tay.' : '.')));
+  ds.forEach(function (d) {
+    var r = el('div', 'dongLark' + (d.ai === 'tay' ? ' tay' : ''));
+    r.appendChild(el('span', 'nhanLark', d.ai === 'web' ? 'Web ghi' : d.ai === 'webKhac' ? 'Web ghi · booking khác' : 'Nhập tay'));
+    r.appendChild(el('span', null, [ngayVN(d.ngay), tien(d.tien || 0), d.nguon, d.chuThich, d.gan ? 'đang là dòng gốc của booking' : '']
+      .filter(Boolean).join(' · ')));
+    if (d.ai === 'tay') r.appendChild(nut('🗑 Xoá bên Lark', 'nutNho', function () { xoaDongLark(ma, d, ds, hop, coWeb); }));
+    hop.appendChild(r);
+  });
+}
+function xoaDongLark(ma, d, ds, hop, coWeb) {
+  var s = soCua(ma), coMa = dongCuaMa(ma).length && !/^(Airbnb|Agoda)$/.test(nhomNguon(s && s.nguon));
+  var them = coWeb ? '' : d.gan && coMa ? '\nBooking chưa có dòng web: xoá xong web tự ghi dòng của web thay vào.' :
+    '\nBooking này chưa có dòng web: xoá xong bên Lark không còn doanh thu của booking.';
+  if (!confirm('Xoá dòng nhập tay bên Lark?\n' + [ngayVN(d.ngay), tien(d.tien || 0), d.chuThich].filter(Boolean).join(' · ') + them +
+    '\nDòng bị xoá hẳn khỏi bảng Lark.')) return;
+  goiApi({ hanh: 'larkXoa', ma: ma, id: d.id }).then(function (kq) {
+    veDongLark(ma, hop, ds.filter(function (x) { return x.id !== d.id; }));
+    if (DL && 'cho' in kq) { DL.larkCho = kq.cho || null; luuDem(); veCanhBaoLark(); }
+    bao(kq.lark ? 'Đã xoá dòng bên Lark. ' + kq.lark : '✓ Đã xoá dòng nhập tay bên Lark', kq.lark ? 9000 : 4000);
+  }, function (e) { bao('Chưa xoá được: ' + e.message, 8000); });
+}
+
 function veHoSo(ma, nhap) {
   var s = soCua(ma), box = byId('ngang');
   box.textContent = '';
@@ -590,6 +634,19 @@ function veHoSo(ma, nhap) {
       String(vao).slice(0, 7), hopCT, fileCT, veCT, { ma: ma, cot: 'fileCT' });
   }));
   f.appendChild(kC);
+
+  /* ---- dòng bên Lark (chủ nhà, 26/12/2026): tìm dòng quanh ngày check-in, xoá nhanh dòng nhập tay bị trùng. Mỗi lần bấm tốn
+     1 lượt gọi API Lark (gói Starter 10.000 lượt/tháng dùng chung với POS quán), nên chỉ tìm khi bấm. */
+  var kL = el('div', 'khoiSo'), hopL = el('div');
+  kL.appendChild(el('h4', null, '🔗 Dòng bên Lark'));
+  var ota = /^(Airbnb|Agoda)$/.test(nhomNguon(s.nguon));
+  hopL.appendChild(el('p', 'nhoNhe', ota ? 'Booking ' + nhomNguon(s.nguon) + ': web không tự ghi sang Lark.' :
+    dongCuaMa(ma).length ? 'Web tự ghi doanh thu booking này sang Lark mỗi lần lưu. Thấy trùng (bạn nhập tay thêm một dòng) thì bấm tìm rồi xoá dòng nhập tay.' :
+    'Booking cũ (không có mã Lark): web không tự ghi sang Lark.'));
+  kL.appendChild(hopL);
+  var nutTimL = nut('🔎 Tìm dòng Lark của booking', 'nutNho', function () { timLark(ma, hopL, nutTimL); });
+  kL.appendChild(nutTimL);
+  f.appendChild(kL);
 
   /* ---- khách & giấy tờ */
   var kK = el('div', 'khoiSo');
