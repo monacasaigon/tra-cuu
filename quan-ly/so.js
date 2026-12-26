@@ -250,13 +250,39 @@ function gioKhachCua(ds) {
 function isoGio(m) { return iso(m) + ' ' + gioPhut(m); }
 function maCuaKhoi(k) { for (var i = 0; i < k.dong.length; i++) { var m = docGhi(k.dong[i].ghiChu).lark; if (m) return m; } return ''; }
 
+/* Dòng sổ nhập từ Lark / file đối soát OTA (đã có doanh thu, chưa gắn booking nào trên lịch) của chính booking này:
+   - cùng mã đặt của sàn (Mã trên lịch = mã trong file Airbnb / Agoda), ngày lệch cũng được;
+   - cùng phòng + cùng ngày check-in;
+   - cùng phòng + ngày bắt đầu trên lịch + cùng số tiền: khách vào sau 0h (lịch 23:00) thì Lark / sàn ghi ngày hôm trước.
+   Không chắc (nhiều dòng khớp) thì thôi. Chủ nhà, 26/12/2026: booking bị double trong sổ vì lệch ngày một hôm. */
+function dongSoCuaBooking(r, ds, g) {
+  if (!SO_DL || !ds.length || !g) return null;
+  var t = docGhi(r.ghiChu), maDat = String(t.ma || '').trim().toUpperCase(), ngay = iso(g.vao), ngayLich = iso(phut(ds[0].bd));
+  var tienLich = soN(t.thu) + soN(t.coc), nguonLich = nhomNguon(t.nguon || (loai(r) === 'airbnb' ? 'Airbnb' : ''));
+  var goc = SO_DL.so.filter(function (s) {
+    if (s.tu !== 'Lark' && s.tu !== 'OTA' || dongCuaMa(s.ma).length) return false;
+    var md = String(s.maDat || '').trim().toUpperCase();
+    if (maDat && md && md !== maDat) return false;   // khác mã đặt: booking khác
+    // dòng file sàn: chỉ booking cùng mã hoặc cùng sàn (khách đặt trực tiếp cùng phòng cùng ngày không lấy nhầm dòng Airbnb)
+    return s.tu !== 'OTA' || !!md && md === maDat || nhomNguon(s.nguon) === nguonLich;
+  });
+  var theoMa = maDat ? goc.filter(function (s) { return String(s.maDat || '').trim().toUpperCase() === maDat; }) : [];
+  if (theoMa.length) return theoMa.length === 1 ? theoMa[0] : null;
+  var cung = goc.filter(function (s) { return s.phong === r.phong; });
+  var dungNgay = cung.filter(function (s) { return String(s.vao).slice(0, 10) === ngay; });
+  if (dungNgay.length) return dungNgay.length === 1 ? dungNgay[0] : null;
+  if (ngayLich === ngay || !(tienLich > 0)) return null;
+  var homTruoc = cung.filter(function (s) {
+    return String(s.vao).slice(0, 10) === ngayLich && soN(s.tienTay !== '' && s.tienTay != null ? s.tienTay : s.tien) === tienLich;
+  });
+  return homTruoc.length === 1 ? homTruoc[0] : null;
+}
+
 /* Gắn mã sổ cho booking chưa có mã (booking Airbnb đồng bộ, booking cũ): ghi "Lark: mã" vào ghi chú các dòng của booking.
-   Có dòng nhập từ Lark / file đối soát OTA cùng phòng + cùng ngày check-in (đã có doanh thu) thì dùng luôn dòng đó. */
+   Có dòng nhập từ Lark / file đối soát OTA của chính booking này (dongSoCuaBooking) thì dùng luôn dòng đó. */
 function ganMa(r, xong) {
-  var ds = dongCuaBooking(r), g = gioKhachCua(ds), ngay = iso(g.vao);
-  var lark = SO_DL ? SO_DL.so.filter(function (s) {
-    return (s.tu === 'Lark' || s.tu === 'OTA') && s.phong === r.phong && String(s.vao).slice(0, 10) === ngay && !dongCuaMa(s.ma).length;
-  }) : [];
+  var ds = dongCuaBooking(r), g = gioKhachCua(ds);
+  var goc = dongSoCuaBooking(r, ds, g), lark = goc ? [goc] : [];
   var ma = lark.length === 1 ? lark[0].ma : maLarkMoi();
   var t = docGhi(r.ghiChu);
   t.lark = ma;
@@ -276,7 +302,8 @@ function ganMa(r, xong) {
     moi.forEach(function (x, i) { x.dong = kq.sua[i].dong; x.chuKy = kq.sua[i].chuKy; x.dang = false; });
     if (xong) xong(ma);
   });
-  if (lark.length === 1) bao('Đã gắn với dòng doanh thu nhập từ Lark ngày ' + ngayVN(ngay) + '.', 5000);
+  if (lark.length === 1) bao('Đã gắn với dòng doanh thu nhập từ ' + (goc.tu === 'OTA' ? 'file ' + nhomNguon(goc.nguon) : 'Lark') + ' ngày ' +
+    ngayVN(String(goc.vao).slice(0, 10)) + '.', 5000);
   return { ma: ma, dong: moi };
 }
 
@@ -1694,6 +1721,7 @@ function bookingChuaVaoSo(ky) {
     var g = gioKhachCua(ds), ngay = iso(g.vao);
     if (ngay < tu || ngay >= ky.den) return;
     if (SO_DL.so.some(function (s) { return (s.tu === 'Lark' || s.tu === 'OTA') && s.phong === r.phong && String(s.vao).slice(0, 10) === ngay; })) return;
+    if (dongSoCuaBooking(r, ds, g)) return;   // dòng Lark / sàn lệch ngày một hôm (khách vào sau 0h) hoặc cùng mã đặt
     kq.push({ r: ds[0], vao: g.vao });
   });
   return kq.sort(function (a, b) { return a.vao - b.vao; });
