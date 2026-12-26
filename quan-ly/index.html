@@ -348,7 +348,7 @@
 /* API: web app Apps Script (Execute as me, Anyone), hàm doPost. Mọi thao tác kèm khoá bí mật của chủ nhà. */
 var API = 'https://script.google.com/macros/s/AKfycbxlyugzghvFzZNkScF2WmAJDVKNSbyo2CA06NLzREdQJ3chM_xY87QUMlzLMkPrdPNU/exec';
 /* Phiên bản trang: đổi mỗi lần sửa trang. Tab mở lâu (vd trên điện thoại) tự dò bản trên GitHub, khác thì hiện nút tải lại. */
-var BAN_TRANG = '2026-12-26d';
+var BAN_TRANG = '2026-12-26e';
 /* Khoá nằm sau dấu # của link (không gửi lên máy chủ GitHub), lưu lại trên máy rồi xoá khỏi thanh địa chỉ. */
 var KHO_KHOA = 'monacaQuanLyKhoa', KHO_DL = 'monacaQuanLyDL';
 function layKhoa(s) { var m = String(s || '').match(/(?:khoa=)?([0-9a-f]{32,})/i); return m ? m[1].toLowerCase() : ''; }
@@ -598,11 +598,13 @@ function veCanhBaoLark() {
 function veChungTuLark(hop, ct, loiCho) {
   var lam = (ct.tong || 0) - (ct.con == null ? ct.tong || 0 : ct.con);
   hop.appendChild(el('b', null, ct.xong ? '📷 Đã đọc xong chứng từ bên Lark' : '📷 Ngày nhận tiền theo ảnh chứng từ bên Lark'));
-  var chu = ct.xong ? ct.khop + ' booking đã lấy ngày nhận tiền theo ảnh chuyển khoản' + (ct.xem ? '; ' + ct.xem +
+  var chu = ct.xong ? ct.khop + ' booking đã lấy ngày nhận tiền theo ảnh chuyển khoản' + (ct.mot ? '; ' + ct.mot +
+      ' booking chỉ có ảnh một phần tiền (thường là cọc): phần đó lấy ngày trên ảnh, phần còn lại giữ ngày check-in' : '') + (ct.xem ? '; ' + ct.xem +
       ' booking chưa khớp số tiền: mở hồ sơ, xem ảnh rồi sửa ngày (khoản có ghi chú "chưa khớp số tiền")' : '') + '.'
     : ct.loi ? 'Khoản nhập từ Lark đang mang ngày check-in. Web sẽ chép ảnh chứng từ bên Lark về Drive, đọc ngày giờ + số tiền trên ảnh rồi sửa ngày nhận' +
-      (ct.tong ? ' (' + ct.tong + ' booking)' : '') + '. ' + (ct.loi === loiCho ? 'Đang chờ Lark có lượt lại.' : ct.loi)
-    : 'Đang chép và đọc ảnh: xong ' + lam + '/' + ct.tong + ' booking (' + ct.khop + ' khớp, ' + ct.xem + ' cần xem lại). Tự chạy tiếp mỗi 15 phút.';
+      (ct.tong ? ' (' + ct.tong + ' booking' + (lam ? ', đã xong ' + lam : '') + ')' : '') + '. ' + (ct.loi === loiCho || /hết lượt/.test(ct.loi) ? 'Đang chờ Lark có lượt lại (web tự thử lại vài tiếng một lần).' : ct.loi)
+    : 'Đang chép và đọc ảnh: xong ' + lam + '/' + ct.tong + ' booking (' + ct.khop + ' khớp' + (ct.mot ? ', ' + ct.mot + ' khớp phần cọc' : '') +
+      ', ' + ct.xem + ' cần xem lại). Tự chạy tiếp mỗi 15 phút.';
   hop.appendChild(el('div', 'nhoNhe', chu + (ct.saoLuu ? ' Bản sao lưu Thu chi trước khi sửa: ' + ct.saoLuu + '.' : '')));
   if (ct.xong || /hết lượt/.test(ct.loi || '')) return;
   var b = nut('▶ Đọc tiếp ngay', 'nutNho', function () {
