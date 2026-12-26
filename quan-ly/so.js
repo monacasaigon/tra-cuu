@@ -578,29 +578,60 @@ function moLarkTay(thang) {
     than.appendChild(el('p', 'loiForm', 'Chưa đọc được bảng Lark: ' + e.message));
   });
 }
-// Gợi ý cho một dòng nhập tay: nghi (tô vàng) = trùng dòng web ghi / dòng nhập tay khác, booking trên web đã huỷ.
+// So tên khách trong hai đoạn chữ (chú thích Lark / tên trên lịch): bỏ dấu, bỏ số phòng đầu dòng, phần trong ngoặc và từ thường gặp.
+var TU_KHONG_PHAI_TEN = ['phong', 'combo', 'qua', 'dem', 'tieng', 'thu', 'coc', 'check', 'in', 'out', 'ins', 'khach', 'dat', 'truc', 'tiep',
+  'sau', 'truoc', 'gio', 'va', 'den', 'tu', 'hom', 'con', 'lai', 'tre', 'som', 'phu', 'airbnb', 'agoda', 'zalo', 'instagram', 'booking',
+  'tra', 'nhan', 'ngay', 'chung', 'voi', 'da', 'hoan', 'huy', 'nham', 'tam', 'ghi', 'vao', 'phi', 'hoa', 'hong', 'tien', 'ck', 'tm', 'cash', 'nhap'];
+function tuTenKhach(t) {
+  return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
+    .replace(/\([^)]*\)/g, ' ').replace(/^\s*\d{3}\s*-\s*/, '').split(/[^a-z]+/)
+    .filter(function (w) { return w.length >= 2 && TU_KHONG_PHAI_TEN.indexOf(w) < 0; });
+}
+function cungKhach(a, b) {
+  var x = tuTenKhach(a), y = tuTenKhach(b);
+  if (!x.length || !y.length) return false;
+  var ngan = x.length <= y.length ? x : y, dai = ngan === x ? y : x;
+  var chung = ngan.filter(function (w) { return dai.indexOf(w) >= 0; });
+  return chung.length >= Math.min(2, ngan.length) && chung.some(function (w) { return w.length >= 3; });
+}
+// Hai dòng (cùng phòng, gần ngày) là một booking? Khớp tên khách; không đọc được tên thì cùng ngày + cùng số tiền.
+function cungBooking(a, b, cungNgay) {
+  if (cungKhach(a.chuThich, b.chuThich) || b.khach && cungKhach(a.chuThich, b.khach)) return true;
+  var coTen = tuTenKhach(a.chuThich).length && (tuTenKhach(b.chuThich).length || tuTenKhach(b.khach).length);
+  return cungNgay && !coTen && Math.round(a.tien || 0) === Math.round(b.tien || 0);
+}
+// Gợi ý cho một dòng nhập tay: nghi (tô vàng) = trùng dòng web ghi / dòng nhập tay khác cho cùng khách, booking trên web đã huỷ.
 function xetDongLark(d, ds) {
   var p = phong3(d.phong), so = (SO_DL && SO_DL.so) || [], g = { nghi: [], thuong: [] };
   var khach = function (s) { return [s.khach || s.sdt || '', s.nguon || ''].filter(Boolean).join(' · '); };
+  var huy = function (s) { return s.tt === 'Đã huỷ' || s.tt === 'Không còn trên lịch'; };
   g.soL = so.filter(function (s) { return s.lark === d.id && s.tu === 'Lark'; })[0] || null;
   g.goc = so.filter(function (s) { return s.lark === d.id && s.tu !== 'Lark'; })[0] || null;
   if (/^\s*nháp/i.test(String(d.chuThich || '').normalize('NFC'))) g.thuong.push('Dòng nháp (chú thích bắt đầu bằng "Nháp"): không tính vào sổ web');
-  if (!p) g.thuong.push('Dòng không ghi số phòng: không đối chiếu được với lịch');
-  var web = ds.filter(function (x) { return x.ai === 'web' && p && phong3(x.phong) === p && Math.abs(cachNgay(x.ngay, d.ngay)) <= 1; });
-  web.forEach(function (x) {
-    var s = soCua(x.webMa);
-    g.nghi.push('Trùng? Web đã tự ghi dòng ' + ngayVNGon(x.ngay) + ' · ' + tien(x.tien || 0) + (s ? ' · ' + khach(s) : ''));
+  if (!p) { g.thuong.push('Dòng không ghi số phòng: không đối chiếu được với lịch'); return g; }
+  ds.forEach(function (x) {
+    if (x.id === d.id || phong3(x.phong) !== p) return;
+    var lech = Math.abs(cachNgay(x.ngay, d.ngay));
+    if (lech > 1) return;
+    var s = x.ai === 'web' ? soCua(x.webMa) : null, y = { chuThich: x.chuThich, tien: x.tien, khach: s ? s.khach : '' };
+    if (cungBooking(d, y, lech === 0)) {
+      g.nghi.push((x.ai === 'web' ? 'Trùng? Web đã tự ghi cho cùng khách: ' : 'Trùng? Dòng nhập tay khác cùng khách: ') + ngayVNGon(x.ngay) + ' · ' +
+        tien(x.tien || 0) + ' · ' + (s ? khach(s) : String(x.chuThich || '').slice(0, 50)));
+    } else if (lech === 0) {
+      g.thuong.push('Cùng ngày có ' + (x.ai === 'web' ? 'dòng web ghi' : 'dòng nhập tay') + ' cho khách khác: ' + tien(x.tien || 0) + ' · ' +
+        (s ? khach(s) : String(x.chuThich || '').slice(0, 40)));
+    }
   });
-  ds.filter(function (x) { return x.ai === 'tay' && x.id !== d.id && p && phong3(x.phong) === p && x.ngay === d.ngay; }).forEach(function (x) {
-    g.nghi.push('Trùng? Cùng phòng, cùng ngày với dòng nhập tay khác: ' + tien(x.tien || 0) + (x.chuThich ? ' · ' + x.chuThich.slice(0, 50) : ''));
-  });
-  var bk = p ? so.filter(function (s) { return s.tu !== 'Lark' && phong3(s.phong) === p && Math.abs(cachNgay(s.vao, d.ngay)) <= 1; }) : [];
-  var con = bk.filter(function (s) { return s.tt !== 'Đã huỷ' && s.tt !== 'Không còn trên lịch'; });
-  if (bk.length && !con.length) bk.forEach(function (s) {
+  var bk = so.filter(function (s) { return s.tu !== 'Lark' && phong3(s.phong) === p && Math.abs(cachNgay(s.vao, d.ngay)) <= 1; });
+  var theoTen = bk.filter(function (s) { return cungKhach(d.chuThich, s.khach); });
+  var xet = theoTen.length ? theoTen : bk.filter(function (s) { return cachNgay(s.vao, d.ngay) === 0; });
+  if (xet.length && xet.every(huy)) xet.forEach(function (s) {
     g.nghi.push('Booking trên web ' + (s.tt === 'Đã huỷ' ? 'đã huỷ' : 'không còn trên lịch') + ': ' + ngayVNGon(s.vao) + ' · ' + khach(s));
   });
-  else if (!web.length) con.forEach(function (s) { if (s !== g.goc) g.thuong.push('Cùng phòng ± 1 ngày: booking ' + ngayVNGon(s.vao) + ' · ' + khach(s)); });
-  if (p && !bk.length) g.thuong.push('Không thấy booking cùng phòng ± 1 ngày trên web');
+  else if (theoTen.length) theoTen.filter(function (s) { return !huy(s) && s !== g.goc; }).slice(0, 2).forEach(function (s) {
+    g.thuong.push('Khớp booking trên lịch: ' + ngayVNGon(s.vao) + ' · ' + khach(s));
+  });
+  else if (!bk.length) g.thuong.push('Không thấy booking cùng phòng ± 1 ngày trên lịch web');
   if (g.soL) g.thuong.push('Đã nhập vào sổ web (dòng ' + g.soL.ma + '): xoá thì bỏ luôn khỏi sổ web');
   if (g.goc) g.thuong.push('Booking ' + khach(g.goc) + ' đang lấy dòng này làm doanh thu (web chưa tự ghi dòng riêng): xoá thì web tự ghi dòng của web');
   return g;
@@ -616,7 +647,7 @@ function veLarkTay(than, thang, ds) {
   var soNghi = xet.filter(function (x) { return x.g.nghi.length; }).length;
   than.appendChild(el('p', 'nhoNhe', ds.length + ' dòng bên Lark (theo ngày check-in): ' + (ds.length - tay.length) + ' dòng web tự ghi, ' + tay.length +
     ' dòng nhập tay' + (soNghi ? ', trong đó ' + soNghi + ' dòng nghi trùng / của booking đã huỷ (tô vàng)' : '') +
-    '. Web chỉ gợi ý theo phòng + ngày: kiểm tra kỹ trước khi xoá, dòng bị xoá mất hẳn khỏi bảng Lark. Dòng web tự ghi không xoá ở đây.'));
+    '. Web gợi ý theo phòng, ngày (± 1) và tên khách trong chú thích: kiểm tra kỹ trước khi xoá, dòng bị xoá mất hẳn khỏi bảng Lark. Dòng web tự ghi không xoá ở đây.'));
   if (DL && DL.larkCho && /hết lượt/.test(DL.larkCho.loi || '')) than.appendChild(el('p', 'canhBao',
     'Lark đang hết lượt API tháng này (chỉ còn đọc được): bấm xoá thì web ghi nhớ và tự xoá khi Lark có lượt lại (đầu tháng sau), sổ web chỉnh ngay. ' +
     'Muốn mất khỏi Lark ngay thì xoá thẳng trong app Lark (thao tác tay không tốn lượt API).'));
