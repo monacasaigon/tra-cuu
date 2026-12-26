@@ -199,6 +199,10 @@
     padding: 6px 10px; font-weight: 700; font-size: 14px; }
   form .chonPhongFs input { width: auto; padding: 0; }
   .goiYGia { font-size: 12px; font-weight: 500; color: var(--phu); min-height: 16px; }
+  .canhBaoLark { margin: 8px 0 4px; padding: 10px 12px; border-radius: 10px; background: #FEF3C7; border: 1px solid #F59E0B; font-size: 14px; line-height: 1.45; }
+  .canhBaoLark b { display: block; }
+  .canhBaoLark ul { margin: 6px 0 8px 18px; padding: 0; font-size: 13px; }
+  .canhBaoLark .nhoNhe { font-size: 12.5px; color: #78350F; margin: 4px 0 8px; }
   .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #111827; color: #fff; padding: 11px 16px;
     border-radius: 8px; z-index: 50; max-width: 92vw; font-size: 14px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
   .dangTai { text-align: center; color: var(--phu); padding: 40px 0; }
@@ -314,6 +318,7 @@
   </div>
 </div>
 <div class="khung canKhoa" id="manChinh">
+  <div class="canhBaoLark" id="canhBaoLark" hidden></div>
   <div class="chonPhong" id="chonPhong"></div>
   <div id="viecNgay" hidden></div>
   <div class="thanhThang">
@@ -338,12 +343,12 @@
 </div>
 <div class="toast" id="toast" hidden></div>
 
-<script src="so.js?v=2026-12-16a"></script>
+<script src="so.js?v=2026-12-26a"></script>
 <script>
 /* API: web app Apps Script (Execute as me, Anyone), hàm doPost. Mọi thao tác kèm khoá bí mật của chủ nhà. */
 var API = 'https://script.google.com/macros/s/AKfycbxlyugzghvFzZNkScF2WmAJDVKNSbyo2CA06NLzREdQJ3chM_xY87QUMlzLMkPrdPNU/exec';
 /* Phiên bản trang: đổi mỗi lần sửa trang. Tab mở lâu (vd trên điện thoại) tự dò bản trên GitHub, khác thì hiện nút tải lại. */
-var BAN_TRANG = '2026-12-16a';
+var BAN_TRANG = '2026-12-26a';
 /* Khoá nằm sau dấu # của link (không gửi lên máy chủ GitHub), lưu lại trên máy rồi xoá khỏi thanh địa chỉ. */
 var KHO_KHOA = 'monacaQuanLyKhoa', KHO_DL = 'monacaQuanLyDL';
 function layKhoa(s) { var m = String(s || '').match(/(?:khoa=)?([0-9a-f]{32,})/i); return m ? m[1].toLowerCase() : ''; }
@@ -541,7 +546,52 @@ function veChonPhong() {
 }
 
 function tatCa() { return CHON === 'tat' || CHON === 'hop'; }
+
+/* Booking chưa ghi được sang Lark (chủ nhà, 26/12/2026). Apps Script nhớ trong hàng chờ và tự gửi lại (trigger 15 phút, chờ sang
+   tháng sau nếu Lark báo hết lượt); dải này để chủ nhà biết, kèm nút gửi lại ngay (vd sau khi nâng gói Lark). */
+function tenBookingLark(ma) {
+  var r = DL && DL.dong.filter(function (x) { return docGhi(x.ghiChu).lark === ma; })[0];
+  if (!r) return 'booking không còn trên lịch (mã ' + ma + ')';
+  var g = docGhi(r.ghiChu), p = r.ngayNhan.split('-');
+  return soPhong(r.phong) + ' · nhận ' + p[2] + '/' + p[1] + '/' + p[0] + (g.khach ? ' · ' + g.khach : '');
+}
+function veCanhBaoLark() {
+  var hop = byId('canhBaoLark'), c = DL && DL.larkCho;
+  hop.textContent = '';
+  hop.hidden = !c || !c.so;
+  if (hop.hidden) return;
+  hop.appendChild(el('b', null, '⚠ ' + c.so + ' booking chưa ghi được doanh thu sang Lark'));
+  hop.appendChild(el('div', 'nhoNhe', c.loi));
+  var ul = el('ul');
+  c.ma.slice(0, 8).forEach(function (m) { ul.appendChild(el('li', null, tenBookingLark(m))); });
+  if (c.ma.length > 8) ul.appendChild(el('li', null, '… và ' + (c.ma.length - 8) + ' booking khác'));
+  hop.appendChild(ul);
+  var b = nut('↻ Gửi lại sang Lark ngay', 'nutNho', function () {
+    b.disabled = true;
+    b.textContent = '⏳ Đang gửi…';
+    goiApi({ hanh: 'larkGuiLai' }).then(function (kq) {
+      DL.larkCho = kq.cho || null;
+      luuDem();
+      veCanhBaoLark();
+      bao(kq.lark || '✓ Đã ghi các booking còn chờ sang Lark', kq.lark ? 9000 : 4000);
+    }, function (e) {
+      b.disabled = false;
+      b.textContent = '↻ Gửi lại sang Lark ngay';
+      bao('Chưa gửi được: ' + e.message, 8000);
+    });
+  });
+  hop.appendChild(b);
+}
+var HEN_CHO_LARK = 0;
+function xemChoLark() {
+  clearTimeout(HEN_CHO_LARK);
+  HEN_CHO_LARK = setTimeout(function () {
+    goiApi({ hanh: 'larkCho' }).then(function (kq) { if (!DL) return; DL.larkCho = kq.cho || null; luuDem(); veCanhBaoLark(); }, function () {});
+  }, 1500);
+}
+
 function ve() {
+  veCanhBaoLark();
   var cheTien = CHON === 'tien';
   byId('manChinh').classList.toggle('cheDoTien', cheTien);
   if (cheTien) {
@@ -2065,7 +2115,8 @@ function chayHang() {
   goiApi(v.tao()).then(function (kq) {
     HANG.shift();
     v.xong(kq);
-    if (kq && kq.lark) bao(kq.lark, 8000);   // lưu booking xong nhưng chưa ghi được doanh thu sang Lark
+    if (kq && kq.lark) bao(kq.lark, 9000);   // lưu booking xong nhưng chưa ghi được doanh thu sang Lark
+    if (kq && (kq.lark || DL && DL.larkCho)) xemChoLark();   // cập nhật dải "chưa lên Lark"
     luuDem();
     veLai();
     chayHang();
