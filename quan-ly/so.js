@@ -26,6 +26,7 @@ var TT_LOC = [['chua', 'Chưa nhận tiền'], ['con', 'Còn phải thu'], ['du'
     '.dongLark { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 7px 0; border-top: 1px dashed var(--vach); font-size: 13px; }' +
     '.dongLark .nhanLark { font-size: 11.5px; padding: 1px 7px; border-radius: 6px; background: #E5E7EB; white-space: nowrap; }' +
     '.dongLark.tay .nhanLark { background: #FDE68A; }' +
+    '.hangXoaLark { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; } .ttSo small.duKien { font-weight: 400; opacity: .8; }' +
     '.dongLark .noiDung { flex: 1 1 260px; min-width: 0; } .dongLark .noiDung b { display: block; } .dongLark .noiDung small { display: block; color: var(--phu); margin-top: 2px; word-break: break-word; }' +
     '.dongLark .noiDung small.nghiLark { color: #92400E; font-weight: 700; }' +
     '.dongLark.nghi { background: #FFFBEB; padding-left: 8px; padding-right: 8px; border-radius: 8px; }' +
@@ -118,6 +119,17 @@ function datThu(t) {
 function caiDat() { return (SO_DL && SO_DL.caiDat) || { ho: {}, taiKhoan: [], tienMat: '', view: [] }; }
 
 function soN(v) { return v === '' || v == null ? 0 : Number(v) || 0; }
+/* Ô tiền điền sẵn số trong sổ: để nguyên thì giữ đúng số cũ. docTien hiểu số nhỏ là nghìn đồng ("808" = 808.000đ), nên
+   "63.843" điền sẵn mà đọc lại sẽ thành 63.843.000đ (lỗi thuế Agoda 30/12, sửa 26/12/2026). */
+function datOTien(i, v) {
+  i.value = v === '' || v == null || !isFinite(+v) ? '' : (+v).toLocaleString('vi-VN');
+  i.dataset.goc = i.value;
+  i.dataset.so = i.value === '' ? '' : String(Math.round(+v));
+}
+function docOTien(i) {
+  if ('goc' in i.dataset && i.value.trim() === i.dataset.goc) return i.dataset.so === '' ? '' : +i.dataset.so;
+  return docTien(i.value);
+}
 function nhomNguon(n) {
   n = String(n || '').trim();
   if (/^airbnb/i.test(n)) return 'Airbnb';
@@ -166,9 +178,17 @@ function tinhSo(s) {
   var net = huy ? giu : gross - phi - thue;
   return {
     ds: ds, ota: ota, huy: huy, phi: huy ? 0 : phi, thue: huy ? 0 : thue, gross: huy ? giu : gross, net: net,
-    daNhan: giu, daHoan: daHoan, phaiThu: huy ? 0 : net - giu, ngayDat: (coc || dau || {}).ngay || '', coc: coc,
+    daNhan: giu, daHoan: daHoan, phaiThu: huy ? 0 : net - giu, ngayDat: (coc || dau || {}).ngay || '', coc: coc, duKien: duKienOTA(s, huy, net - giu),
     thieuCT: thieuCT, thieuGT: !String(s.fileGT || '').trim() && !String(s.soGT || '').trim(), tk: tk,
   };
+}
+/* Agoda chuyển tiền khoảng 35 ngày sau ngày check-out (chủ nhà, 26/12/2026). Dòng Lark không có ngày ra: lấy ngày vào + 1. */
+var AGODA_SAU_RA = 35;
+function duKienOTA(s, huy, conThu) {
+  if (huy || !(conThu > 0) || nhomNguon(s.nguon) !== 'Agoda') return null;
+  var coRa = /^\d{4}-\d{2}-\d{2}/.test(String(s.ra)), coVao = /^\d{4}-\d{2}-\d{2}/.test(String(s.vao));
+  var ra = coRa ? String(s.ra).slice(0, 10) : coVao ? themNgayIso(String(s.vao).slice(0, 10), 1) : '';
+  return ra ? { ngay: themNgayIso(ra, AGODA_SAU_RA), uoc: !coRa } : null;
 }
 function ttSo(s, x) {
   if (x.huy) return x.daNhan > 0 ? ['huy', 'Huỷ · giữ ' + gonK(x.daNhan)] : ['huy', 'Đã huỷ'];
@@ -177,7 +197,14 @@ function ttSo(s, x) {
   if (x.phaiThu > 0) return ['con', 'Còn thu ' + gonK(x.phaiThu)];
   return ['du', 'Đã thu đủ'];
 }
-function nhanTT(s, x) { var t = ttSo(s, x); return el('span', 'ttSo ' + t[0], t[1]); }
+function nhanTT(s, x) {
+  var t = ttSo(s, x), n = el('span', 'ttSo ' + t[0], t[1]);
+  if (x.duKien && (t[0] === 'chua' || t[0] === 'con')) {
+    n.appendChild(el('small', 'duKien', ' · dự kiến ' + ngayVNGon(x.duKien.ngay)));
+    n.title = 'Agoda chuyển tiền khoảng ' + AGODA_SAU_RA + ' ngày sau check-out' + (x.duKien.uoc ? ' (chưa có ngày ra, tính từ ngày vào + 1)' : '');
+  }
+  return n;
+}
 
 /* Dòng lịch của một booking: theo mã; chưa có mã thì các dòng cùng phòng, cùng ghi chú, nối nhau dưới 1 ngày. */
 function dongCuaMa(ma) { return DL ? DL.dong.filter(function (r) { return ma && docGhi(r.ghiChu).lark === ma; }) : []; }
@@ -525,6 +552,22 @@ function xoaDongLark(ma, d, ds, hop, coWeb) {
     if ((kq.boSo || []).indexOf(ma) >= 0) taiSo(true).then(quayLaiTuSo, function () {});
   }, function (e) { bao('Chưa xoá được: ' + e.message, 8000); });
 }
+// Xoá một dòng sổ nhập từ Lark (mã L…): máy chủ xoá luôn dòng gốc bên Lark (Lark hết lượt thì vào hàng chờ); dòng bên Lark
+// đã bị xoá trong app Lark thì chỉ bỏ khỏi sổ. Dòng bỏ ra được chép vào tab ẩn "Đã xoá khỏi sổ".
+function xoaDongSoLark(ma) {
+  var s = soCua(ma);
+  if (!s) return;
+  var x = tinhSo(s), n = x.ds.length, coFile = String(s.fileGT || '').trim() || String(s.fileCT || '').trim();
+  if (!confirm('Xoá dòng này khỏi sổ web và xoá luôn dòng bên Lark?\n' + [ngayVN(s.vao), soPhong(s.phong), tien(x.gross), s.khach].filter(Boolean).join(' · ') +
+    (n ? '\nKèm ' + n + ' khoản tiền của dòng này.' : '') + (coFile ? '\nẢnh / file đã gắn vẫn nằm trên Drive (xem ở "🗂 Ảnh chưa gắn").' : '') +
+    '\nLark đang hết lượt API thì web ghi nhớ, tự xoá bên Lark khi Lark có lượt lại.')) return;
+  bao('⏳ Đang xoá…', 20000);
+  goiApi({ hanh: 'soXoaLark', ma: ma }).then(function (kq) {
+    if (!kq.conBenLark) kq.choXoa = false;
+    baoXoaLark(kq);
+    taiSo(true).then(function () { if (CHON === 'tien') ve(); quayLaiTuSo(); }, function () {});
+  }, function (e) { bao('Chưa xoá được: ' + e.message, 9000); });
+}
 // Báo kết quả xoá dòng nhập tay bên Lark (hồ sơ booking và bảng theo tháng dùng chung).
 function baoXoaLark(kq) {
   if (DL && 'cho' in kq) { DL.larkCho = kq.cho || null; luuDem(); veCanhBaoLark(); }
@@ -533,7 +576,8 @@ function baoXoaLark(kq) {
   if ((kq.giu || []).length) them.push('dòng sổ web ' + kq.giu.join(', ') + ' có thêm tiền / giấy tờ nhập trên web nên vẫn giữ, mở hồ sơ để kiểm tra');
   if ((kq.ganLai || []).length) them.push('web sẽ tự ghi dòng của booking thay vào');
   if ((kq.boSo || []).length || (kq.ganLai || []).length) taiSo(true).catch(function () {});
-  bao((kq.choXoa ? '⏳ Lark đang hết lượt API: web đã ghi nhớ, tự xoá dòng này khi Lark có lượt lại (đầu tháng sau)' :
+  bao(('conBenLark' in kq && !kq.conBenLark ? '✓ Đã bỏ khỏi sổ web (dòng bên Lark đã không còn)' :
+    kq.choXoa ? '⏳ Lark đang hết lượt API: web đã ghi nhớ, tự xoá dòng này khi Lark có lượt lại (đầu tháng sau)' :
     '✓ Đã xoá dòng nhập tay bên Lark') + (them.length ? '. ' + them.join('; ') : '') + (kq.lark && !kq.choXoa ? '. ' + kq.lark : ''), 9000);
 }
 
@@ -733,12 +777,19 @@ function veHoSo(ma, nhap) {
   hangTT.appendChild(nhanTT(s, x));
   hangTT.appendChild(el('span', 'nhoNhe', x.ngayDat ? ' Ngày đặt (nhận cọc): ' + ngayVN(x.ngayDat) : ' Chưa ghi ngày nhận cọc'));
   box.appendChild(hangTT);
+  if (x.duKien) box.appendChild(el('p', 'nhoNhe', '📅 Agoda dự kiến chuyển ' + tien(x.phaiThu) + ' khoảng ngày ' + ngayVN(x.duKien.ngay) +
+    ' (check-out + ' + AGODA_SAU_RA + ' ngày' + (x.duKien.uoc ? ', chưa có ngày ra nên tính từ ngày vào + 1' : '') + '). Tiền về tài khoản thì ghi khoản "OTA trả".'));
   if (x.huy) box.appendChild(el('p', 'canhBao', 'Đã huỷ ngày ' + ngayVN(s.ngayHuy) + (s.lyDoHuy ? ' · ' + s.lyDoHuy : '') +
     (x.daHoan ? '\nĐã hoàn khách ' + tien(x.daHoan) + ', giữ lại ' + tien(x.daNhan) + '.' : '')));
   if (s.tt === 'Không còn trên lịch') box.appendChild(el('p', 'canhBao', 'Booking này không còn trên lịch (có thể khách huỷ trên ' +
     (s.nguon || 'nền tảng') + ') nhưng đã có tiền / giấy tờ trong sổ. Kiểm tra lại và ghi hoàn tiền nếu có.'));
-  if (s.tu === 'Lark') box.appendChild(el('p', 'nhoNhe', 'Dòng này nhập từ bảng DOANH THU bên Lark' + (s.ghi ? ' (' + s.ghi + ')' : '') +
-    '. Sửa ở đây chỉ đổi sổ trên web, không đổi bên Lark.'));
+  if (s.tu === 'Lark') {
+    var hL = el('div', 'hangXoaLark');
+    hL.appendChild(el('p', 'nhoNhe', 'Dòng này nhập từ bảng DOANH THU bên Lark' + (s.ghi ? ' (' + s.ghi + ')' : '') +
+      '. Sửa ở đây chỉ đổi sổ trên web, không đổi bên Lark. Trùng / huỷ thì bấm Xoá: bỏ khỏi sổ web và xoá luôn dòng bên Lark.'));
+    hL.appendChild(nut('🗑 Xoá dòng này (cả bên Lark)', 'nutNho', function () { xoaDongSoLark(ma); }));
+    box.appendChild(hL);
+  }
   if (s.tu === 'OTA') box.appendChild(el('p', 'nhoNhe', 'Dòng này nhập từ file đối soát ' + nhomNguon(s.nguon) + (s.maDat ? ' (mã ' + s.maDat + ')' : '') +
     '. Nhập lại file của sàn sẽ cập nhật tiền theo số của sàn.'));
   if (dangGan) box.appendChild(el('p', 'nhoNhe ghiGanMa', '⏳ Đang gắn mã hồ sơ vào booking trên lịch…'));
@@ -759,7 +810,7 @@ function veHoSo(ma, nhap) {
       var l = el('label', null, c[1]), i = el('input');
       i.name = c[0]; i.autocomplete = 'off'; i.inputMode = 'numeric';
       var v = nhap && c[0] in nhap ? nhap[c[0]] : c[0] === 'tienTay' ? (s.tienTay !== '' ? s.tienTay : '') : s[c[0]];
-      i.value = v === '' || v == null ? '' : (+v).toLocaleString('vi-VN');
+      datOTien(i, v);
       if (c[0] === 'tienTay' && s.tienTay === '' && x.gross) i.placeholder = 'theo lịch: ' + gonK(x.gross);
       l.appendChild(i); hOta.appendChild(l);
     });
@@ -831,7 +882,7 @@ function veHoSo(ma, nhap) {
   var kL = el('div', 'khoiSo'), hopL = el('div');
   kL.appendChild(el('h4', null, '🔗 Dòng bên Lark'));
   var ota = /^(Airbnb|Agoda)$/.test(nhomNguon(s.nguon));
-  hopL.appendChild(el('p', 'nhoNhe', s.tu === 'Lark' ? 'Dòng sổ này nhập từ một dòng nhập tay bên Lark. Bị trùng thì bấm tìm rồi xoá dòng đó: bỏ luôn khỏi sổ web.' :
+  hopL.appendChild(el('p', 'nhoNhe', s.tu === 'Lark' ? 'Dòng sổ này nhập từ một dòng nhập tay bên Lark: xoá bằng nút "🗑 Xoá dòng này" ở đầu hồ sơ.' :
     ota ? 'Booking ' + nhomNguon(s.nguon) + ': web không tự ghi sang Lark.' :
     dongCuaMa(ma).length ? 'Web tự ghi doanh thu booking này sang Lark mỗi lần lưu. Thấy trùng (bạn nhập tay thêm một dòng) thì bấm tìm rồi xoá dòng nhập tay.' :
     'Booking cũ (không có mã Lark): web không tự ghi sang Lark.'));
@@ -921,9 +972,14 @@ function veHoSo(ma, nhap) {
       .forEach(function (k) { if (e[k]) truong[k] = e[k].value.trim(); });
     if (x.ota && !x.huy) {
       for (var i = 0, ks = ['tienTay', 'phi', 'thue']; i < ks.length; i++) {
-        var v = docTien(e[ks[i]].value);
+        var v = docOTien(e[ks[i]]);
         if (v === null) { loi.textContent = 'Chưa hiểu số tiền. Ghi dạng 808k, 1tr480 hoặc 1.480.000.'; loi.hidden = false; return; }
         truong[ks[i]] = v === '' ? '' : String(v);
+      }
+      var gr = truong.tienTay !== '' ? +truong.tienTay : x.gross;
+      if (gr > 0 && soN(truong.phi) + soN(truong.thue) > gr) {
+        loi.textContent = 'Phí + thuế (' + tien(soN(truong.phi) + soN(truong.thue)) + ') lớn hơn tiền khách trả (' + tien(gr) + '): kiểm tra lại số.';
+        loi.hidden = false; return;
       }
     }
     if (truong.hdMst && !/^\d{10}(-?\d{3})?$/.test(truong.hdMst.replace(/\s/g, ''))) {
@@ -983,10 +1039,10 @@ function moKhoan(ma, t, mac) {
   var lTien = el('label', null, 'Số tiền'), iTien = el('input');
   iTien.name = 'soTien'; iTien.autocomplete = 'off'; iTien.placeholder = 'vd 300k';
   var v0 = t ? Math.abs(soN(t.soTien)) : mac.soTien;
-  iTien.value = v0 ? (+v0).toLocaleString('vi-VN') : '';
+  datOTien(iTien, v0 || '');
   var docRa = el('small', 'docRa');
   lTien.appendChild(iTien); lTien.appendChild(docRa);
-  iTien.addEventListener('input', function () { var v = docTien(iTien.value); docRa.textContent = v === null ? 'Chưa hiểu số tiền này' : v === '' ? '' : '= ' + tien(v); });
+  iTien.addEventListener('input', function () { var v = docOTien(iTien); docRa.textContent = v === null ? 'Chưa hiểu số tiền này' : v === '' ? '' : '= ' + tien(v); });
   var lNgay = el('label', null, 'Ngày nhận / chi tiền'), iNgay = el('input');
   iNgay.type = 'date'; iNgay.name = 'ngay'; iNgay.value = t ? t.ngay : isoNay();
   lNgay.appendChild(iNgay);
@@ -1019,7 +1075,7 @@ function moKhoan(ma, t, mac) {
   veF();
   f.appendChild(hopF);
   f.appendChild(nut('📎 Thêm chứng từ', 'nutNho', function () {
-    var v = docTien(iTien.value);
+    var v = docOTien(iTien);
     chonTaiFile('chungTu', [iNgay.value || isoNay(), soPhong(s.phong), tenGonKhach(s), loai + (v ? ' ' + gonK(v) : ''),
       hinhThuc === 'Tiền mặt' ? 'TM' : taiKhoan || (hinhThuc === 'Chuyển khoản' && cd.macDinhCK) || hinhThuc]
       .filter(Boolean).join(' · '), (iNgay.value || isoNay()).slice(0, 7), hopF, file, veF, t && String(t.id).indexOf('tam') !== 0 ? { thuId: t.id, ma: ma } : null);
@@ -1042,7 +1098,7 @@ function moKhoan(ma, t, mac) {
   }));
   f.addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var v = docTien(iTien.value);
+    var v = docOTien(iTien);
     var sai = v === null || v === '' || !(v > 0) ? 'Ghi số tiền (vd 300k, 1tr2).' : !/^\d{4}-\d{2}-\d{2}$/.test(iNgay.value) ? 'Chọn ngày.'
       : !hinhThuc ? 'Chọn tiền mặt, chuyển khoản hoặc qua OTA.' : '';
     if (sai) { loi.textContent = sai; loi.hidden = false; return; }
