@@ -23,9 +23,13 @@ var TT_LOC = [['chua', 'Chưa nhận tiền'], ['con', 'Còn phải thu'], ['du'
     '#manChinh.cheDoTien .thanhThang, #manChinh.cheDoTien .chuGiai, #manChinh.cheDoTien .nutMoi, #manChinh.cheDoTien .demTrong { display: none; }' +
     '.hoSo .khoiSo { border: 1px solid var(--vach); border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: #FAFAFA; }' +
     '.hoSo .khoiSo > h4 { margin: 0 0 6px; font-size: 15px; }' +
-    '.hoSo .dongLark { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 7px 0; border-top: 1px dashed var(--vach); font-size: 13px; }' +
-    '.hoSo .dongLark .nhanLark { font-size: 11.5px; padding: 1px 7px; border-radius: 6px; background: #E5E7EB; white-space: nowrap; }' +
-    '.hoSo .dongLark.tay .nhanLark { background: #FDE68A; }' +
+    '.dongLark { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 7px 0; border-top: 1px dashed var(--vach); font-size: 13px; }' +
+    '.dongLark .nhanLark { font-size: 11.5px; padding: 1px 7px; border-radius: 6px; background: #E5E7EB; white-space: nowrap; }' +
+    '.dongLark.tay .nhanLark { background: #FDE68A; }' +
+    '.dongLark .noiDung { flex: 1 1 260px; min-width: 0; } .dongLark .noiDung b { display: block; } .dongLark .noiDung small { display: block; color: var(--phu); margin-top: 2px; word-break: break-word; }' +
+    '.dongLark .noiDung small.nghiLark { color: #92400E; font-weight: 700; }' +
+    '.dongLark.nghi { background: #FFFBEB; padding-left: 8px; padding-right: 8px; border-radius: 8px; }' +
+    '.dongLark.daXoa { opacity: .45; } .dongLark.cho { background: #F3F4F6; }' +
     '.hoSo details > summary { cursor: pointer; font-weight: 800; font-size: 15px; }' +
     '.dongTien { display: flex; gap: 8px; align-items: center; justify-content: space-between; border-bottom: 1px dashed var(--vach); padding: 6px 0; font-size: 14px; }' +
     '.dongTien:last-child { border-bottom: 0; }' +
@@ -500,24 +504,180 @@ function veDongLark(ma, hop, ds) {
     (soTay && coWeb ? '. Có cả dòng web tự ghi và dòng nhập tay: nếu cùng một booking thì xoá dòng nhập tay.' : '.')));
   ds.forEach(function (d) {
     var r = el('div', 'dongLark' + (d.ai === 'tay' ? ' tay' : ''));
-    r.appendChild(el('span', 'nhanLark', d.ai === 'web' ? 'Web ghi' : d.ai === 'webKhac' ? 'Web ghi · booking khác' : 'Nhập tay'));
-    r.appendChild(el('span', null, [ngayVN(d.ngay), tien(d.tien || 0), d.nguon, d.chuThich, d.gan ? 'đang là dòng gốc của booking' : '']
-      .filter(Boolean).join(' · ')));
-    if (d.ai === 'tay') r.appendChild(nut('🗑 Xoá bên Lark', 'nutNho', function () { xoaDongLark(ma, d, ds, hop, coWeb); }));
+    r.appendChild(el('span', 'nhanLark', d.ai === 'web' ? 'Web ghi' : d.ai === 'webKhac' ? 'Web ghi · booking khác' : d.cho ? '⏳ Chờ xoá' : 'Nhập tay'));
+    r.appendChild(el('span', null, [ngayVN(d.ngay), tien(d.tien || 0), d.nguon, d.chuThich, d.gan ? 'đang là dòng gốc của booking' : '',
+      d.cho ? 'Lark hết lượt: web tự xoá khi Lark có lượt lại' : ''].filter(Boolean).join(' · ')));
+    if (d.ai === 'tay' && !d.cho) r.appendChild(nut('🗑 Xoá bên Lark', 'nutNho', function () { xoaDongLark(ma, d, ds, hop, coWeb); }));
     hop.appendChild(r);
   });
 }
 function xoaDongLark(ma, d, ds, hop, coWeb) {
   var s = soCua(ma), coMa = dongCuaMa(ma).length && !/^(Airbnb|Agoda)$/.test(nhomNguon(s && s.nguon));
-  var them = coWeb ? '' : d.gan && coMa ? '\nBooking chưa có dòng web: xoá xong web tự ghi dòng của web thay vào.' :
+  var them = s && s.tu === 'Lark' && d.gan ? '\nDòng sổ web này nhập từ chính dòng Lark đó: xoá xong bỏ luôn khỏi sổ web.' :
+    coWeb ? '' : d.gan && coMa ? '\nBooking chưa có dòng web: xoá xong web tự ghi dòng của web thay vào.' :
     '\nBooking này chưa có dòng web: xoá xong bên Lark không còn doanh thu của booking.';
   if (!confirm('Xoá dòng nhập tay bên Lark?\n' + [ngayVN(d.ngay), tien(d.tien || 0), d.chuThich].filter(Boolean).join(' · ') + them +
-    '\nDòng bị xoá hẳn khỏi bảng Lark.')) return;
+    '\nDòng bị xoá hẳn khỏi bảng Lark (Lark đang hết lượt API thì web ghi nhớ, tự xoá khi Lark có lượt lại).')) return;
   goiApi({ hanh: 'larkXoa', ma: ma, id: d.id }).then(function (kq) {
-    veDongLark(ma, hop, ds.filter(function (x) { return x.id !== d.id; }));
-    if (DL && 'cho' in kq) { DL.larkCho = kq.cho || null; luuDem(); veCanhBaoLark(); }
-    bao(kq.lark ? 'Đã xoá dòng bên Lark. ' + kq.lark : '✓ Đã xoá dòng nhập tay bên Lark', kq.lark ? 9000 : 4000);
+    if (kq.choXoa) d.cho = true;
+    veDongLark(ma, hop, kq.choXoa ? ds : ds.filter(function (x) { return x.id !== d.id; }));
+    baoXoaLark(kq);
+    if ((kq.boSo || []).indexOf(ma) >= 0) taiSo(true).then(quayLaiTuSo, function () {});
   }, function (e) { bao('Chưa xoá được: ' + e.message, 8000); });
+}
+// Báo kết quả xoá dòng nhập tay bên Lark (hồ sơ booking và bảng theo tháng dùng chung).
+function baoXoaLark(kq) {
+  if (DL && 'cho' in kq) { DL.larkCho = kq.cho || null; luuDem(); veCanhBaoLark(); }
+  var them = [];
+  if ((kq.boSo || []).length) them.push('đã bỏ ' + kq.boSo.length + ' dòng tương ứng khỏi sổ web');
+  if ((kq.giu || []).length) them.push('dòng sổ web ' + kq.giu.join(', ') + ' có thêm tiền / giấy tờ nhập trên web nên vẫn giữ, mở hồ sơ để kiểm tra');
+  if ((kq.ganLai || []).length) them.push('web sẽ tự ghi dòng của booking thay vào');
+  if ((kq.boSo || []).length || (kq.ganLai || []).length) taiSo(true).catch(function () {});
+  bao((kq.choXoa ? '⏳ Lark đang hết lượt API: web đã ghi nhớ, tự xoá dòng này khi Lark có lượt lại (đầu tháng sau)' :
+    '✓ Đã xoá dòng nhập tay bên Lark') + (them.length ? '. ' + them.join('; ') : '') + (kq.lark && !kq.choXoa ? '. ' + kq.lark : ''), 9000);
+}
+
+/* ---- dòng nhập tay bên Lark theo tháng (chủ nhà, 26/12/2026: xoá nhanh dòng tự nhập bị trùng / của booking đã huỷ).
+   Mở / đổi tháng tốn 1 lượt gọi API Lark (lệnh tìm vẫn chạy khi Lark hết lượt ghi). Lark hết lượt thì lệnh xoá vào hàng chờ,
+   web tự xoá khi Lark có lượt lại; sổ web chỉnh ngay. */
+var HANG_XOA_LARK = Promise.resolve();
+function thangCong(thang, n) {
+  var y = +thang.slice(0, 4), m = +thang.slice(5, 7) - 1 + n;
+  y += Math.floor(m / 12);
+  m = ((m % 12) + 12) % 12;
+  return y + '-' + ('0' + (m + 1)).slice(-2);
+}
+function cachNgay(a, b) {
+  return Math.round((Date.parse(String(a).slice(0, 10) + 'T00:00:00Z') - Date.parse(String(b).slice(0, 10) + 'T00:00:00Z')) / 864e5);
+}
+function phong3(p) { return (String(p || '').match(/\d{3}/) || [''])[0]; }
+function moLarkTay(thang) {
+  thang = /^\d{4}-\d{2}$/.test(thang || '') ? thang : iso(homNay()).slice(0, 7);
+  var box = byId('ngang');
+  box.textContent = '';
+  box.dataset.hoSo = '';
+  box.style.setProperty('--mp', '#111111');
+  var dau = el('div', 'dauNgang');
+  dau.appendChild(nut('← Quay lại', 'nutNho', dongPhu));
+  box.appendChild(dau);
+  box.appendChild(el('h3', null, '🧹 Dòng nhập tay bên Lark'));
+  var hangT = el('div', 'nutDt');
+  hangT.appendChild(nut('‹ Tháng trước', 'nutNho', function () { moLarkTay(thangCong(thang, -1)); }));
+  hangT.appendChild(el('b', null, 'Tháng ' + thang.slice(5) + '/' + thang.slice(0, 4)));
+  hangT.appendChild(nut('Tháng sau ›', 'nutNho', function () { moLarkTay(thangCong(thang, 1)); }));
+  box.appendChild(hangT);
+  var than = el('div');
+  box.appendChild(than);
+  than.appendChild(el('p', 'nhoNhe', '⏳ Đang đọc bảng DOANH THU bên Lark…'));
+  byId('phu').hidden = false;
+  Promise.all([goiApi({ hanh: 'larkThang', thang: thang }), taiSo(false)]).then(function (r) {
+    if (DL && 'cho' in r[0]) { DL.larkCho = r[0].cho || null; luuDem(); veCanhBaoLark(); }
+    veLarkTay(than, thang, r[0].dong || []);
+  }, function (e) {
+    than.textContent = '';
+    than.appendChild(el('p', 'loiForm', 'Chưa đọc được bảng Lark: ' + e.message));
+  });
+}
+// Gợi ý cho một dòng nhập tay: nghi (tô vàng) = trùng dòng web ghi / dòng nhập tay khác, booking trên web đã huỷ.
+function xetDongLark(d, ds) {
+  var p = phong3(d.phong), so = (SO_DL && SO_DL.so) || [], g = { nghi: [], thuong: [] };
+  var khach = function (s) { return [s.khach || s.sdt || '', s.nguon || ''].filter(Boolean).join(' · '); };
+  g.soL = so.filter(function (s) { return s.lark === d.id && s.tu === 'Lark'; })[0] || null;
+  g.goc = so.filter(function (s) { return s.lark === d.id && s.tu !== 'Lark'; })[0] || null;
+  if (/^\s*nháp/i.test(String(d.chuThich || '').normalize('NFC'))) g.thuong.push('Dòng nháp (chú thích bắt đầu bằng "Nháp"): không tính vào sổ web');
+  if (!p) g.thuong.push('Dòng không ghi số phòng: không đối chiếu được với lịch');
+  var web = ds.filter(function (x) { return x.ai === 'web' && p && phong3(x.phong) === p && Math.abs(cachNgay(x.ngay, d.ngay)) <= 1; });
+  web.forEach(function (x) {
+    var s = soCua(x.webMa);
+    g.nghi.push('Trùng? Web đã tự ghi dòng ' + ngayVNGon(x.ngay) + ' · ' + tien(x.tien || 0) + (s ? ' · ' + khach(s) : ''));
+  });
+  ds.filter(function (x) { return x.ai === 'tay' && x.id !== d.id && p && phong3(x.phong) === p && x.ngay === d.ngay; }).forEach(function (x) {
+    g.nghi.push('Trùng? Cùng phòng, cùng ngày với dòng nhập tay khác: ' + tien(x.tien || 0) + (x.chuThich ? ' · ' + x.chuThich.slice(0, 50) : ''));
+  });
+  var bk = p ? so.filter(function (s) { return s.tu !== 'Lark' && phong3(s.phong) === p && Math.abs(cachNgay(s.vao, d.ngay)) <= 1; }) : [];
+  var con = bk.filter(function (s) { return s.tt !== 'Đã huỷ' && s.tt !== 'Không còn trên lịch'; });
+  if (bk.length && !con.length) bk.forEach(function (s) {
+    g.nghi.push('Booking trên web ' + (s.tt === 'Đã huỷ' ? 'đã huỷ' : 'không còn trên lịch') + ': ' + ngayVNGon(s.vao) + ' · ' + khach(s));
+  });
+  else if (!web.length) con.forEach(function (s) { if (s !== g.goc) g.thuong.push('Cùng phòng ± 1 ngày: booking ' + ngayVNGon(s.vao) + ' · ' + khach(s)); });
+  if (p && !bk.length) g.thuong.push('Không thấy booking cùng phòng ± 1 ngày trên web');
+  if (g.soL) g.thuong.push('Đã nhập vào sổ web (dòng ' + g.soL.ma + '): xoá thì bỏ luôn khỏi sổ web');
+  if (g.goc) g.thuong.push('Booking ' + khach(g.goc) + ' đang lấy dòng này làm doanh thu (web chưa tự ghi dòng riêng): xoá thì web tự ghi dòng của web');
+  return g;
+}
+function veLarkTay(than, thang, ds) {
+  than.textContent = '';
+  var tay = ds.filter(function (d) { return d.ai === 'tay'; });
+  if (!tay.length) {
+    than.appendChild(el('p', null, ds.length ? '✓ Tháng này bên Lark chỉ có ' + ds.length + ' dòng web tự ghi, không có dòng nhập tay.' : 'Tháng này bên Lark chưa có dòng nào.'));
+    return;
+  }
+  var xet = tay.map(function (d) { return { d: d, g: xetDongLark(d, ds) }; });
+  var soNghi = xet.filter(function (x) { return x.g.nghi.length; }).length;
+  than.appendChild(el('p', 'nhoNhe', ds.length + ' dòng bên Lark (theo ngày check-in): ' + (ds.length - tay.length) + ' dòng web tự ghi, ' + tay.length +
+    ' dòng nhập tay' + (soNghi ? ', trong đó ' + soNghi + ' dòng nghi trùng / của booking đã huỷ (tô vàng)' : '') +
+    '. Web chỉ gợi ý theo phòng + ngày: kiểm tra kỹ trước khi xoá, dòng bị xoá mất hẳn khỏi bảng Lark. Dòng web tự ghi không xoá ở đây.'));
+  if (DL && DL.larkCho && /hết lượt/.test(DL.larkCho.loi || '')) than.appendChild(el('p', 'canhBao',
+    'Lark đang hết lượt API tháng này (chỉ còn đọc được): bấm xoá thì web ghi nhớ và tự xoá khi Lark có lượt lại (đầu tháng sau), sổ web chỉnh ngay. ' +
+    'Muốn mất khỏi Lark ngay thì xoá thẳng trong app Lark (thao tác tay không tốn lượt API).'));
+  var chiNghi = soNghi > 0 && soNghi < tay.length, hopDs = el('div'), nutLoc = null;
+  if (chiNghi) { nutLoc = nut('', 'nutNho', function () { chiNghi = !chiNghi; veDs(); }); than.appendChild(nutLoc); }
+  than.appendChild(hopDs);
+  function veDs() {
+    if (nutLoc) nutLoc.textContent = chiNghi ? 'Hiện cả ' + tay.length + ' dòng nhập tay' : 'Chỉ hiện ' + soNghi + ' dòng nghi trùng / huỷ';
+    hopDs.textContent = '';
+    xet.filter(function (x) { return !chiNghi || x.g.nghi.length; }).forEach(function (x) { hopDs.appendChild(dongLarkTay(x, thang)); });
+  }
+  veDs();
+}
+function dongLarkTay(x, thang) {
+  var d = x.d, g = x.g, r = el('div', 'dongLark tay' + (g.nghi.length ? ' nghi' : '') + (d.cho ? ' cho' : '') + (d.daXoa ? ' daXoa' : ''));
+  var trai = el('div', 'noiDung');
+  trai.appendChild(el('b', null, [ngayVN(d.ngay), phong3(d.phong) ? 'phòng ' + phong3(d.phong) : '', tien(d.tien || 0), d.nguon].filter(Boolean).join(' · ')));
+  if (d.chuThich) trai.appendChild(el('small', null, d.chuThich));
+  g.nghi.forEach(function (t) { trai.appendChild(el('small', 'nghiLark', '⚠ ' + t)); });
+  g.thuong.forEach(function (t) { trai.appendChild(el('small', null, t)); });
+  r.appendChild(trai);
+  var phai = el('div', 'nutDt');
+  r.appendChild(phai);
+  veNutLarkTay(d, g, thang, phai, r);
+  return r;
+}
+function veNutLarkTay(d, g, thang, phai, r) {
+  phai.textContent = '';
+  r.classList.toggle('cho', !!d.cho);
+  r.classList.toggle('daXoa', !!d.daXoa);
+  if (d.daXoa) { phai.appendChild(el('small', null, '✓ Đã xoá bên Lark')); return; }
+  if (d.cho) {
+    phai.appendChild(el('span', 'nhanLark', '⏳ Chờ xoá (Lark hết lượt)'));
+    phai.appendChild(nut('↩ Bỏ chờ xoá', 'nutNho', function () {
+      phai.textContent = '';
+      phai.appendChild(el('small', null, '⏳ Đang bỏ…'));
+      goiApi({ hanh: 'larkBoXoa', id: d.id }).then(function (kq) {
+        d.cho = false;
+        if (DL && 'cho' in kq) { DL.larkCho = kq.cho || null; luuDem(); veCanhBaoLark(); }
+        veNutLarkTay(d, g, thang, phai, r);
+        bao('Đã bỏ chờ xoá. Dòng sổ web đã bỏ theo (nếu có) sẽ quay lại khi bấm "Nhập từ Lark" trong ⚙ Cài đặt.', 8000);
+      }, function (e) { veNutLarkTay(d, g, thang, phai, r); bao('Chưa bỏ được: ' + e.message, 8000); });
+    }));
+    return;
+  }
+  phai.appendChild(nut('🗑 Xoá bên Lark', 'nutNho', function () {
+    var them = [];
+    if (g.soL) them.push('Dòng này đã nhập vào sổ web: bỏ luôn khỏi sổ web (chép lại ở tab ẩn "Đã xoá khỏi sổ" trong Sheet).');
+    if (g.goc) them.push('Booking ' + (g.goc.khach || g.goc.ma) + ' đang lấy dòng này làm doanh thu: xoá xong web tự ghi dòng của web thay vào.');
+    if (!confirm('Xoá dòng nhập tay bên Lark?\n' + [ngayVN(d.ngay), phong3(d.phong), tien(d.tien || 0), d.chuThich].filter(Boolean).join(' · ') +
+      (them.length ? '\n' + them.join('\n') : '') + '\nDòng bị xoá hẳn khỏi bảng Lark (Lark đang hết lượt API thì web ghi nhớ, tự xoá khi Lark có lượt lại).')) return;
+    phai.textContent = '';
+    phai.appendChild(el('small', null, '⏳ Đang xoá…'));
+    HANG_XOA_LARK = HANG_XOA_LARK.then(function () {
+      return goiApi({ hanh: 'larkXoaDong', id: d.id, thang: thang }).then(function (kq) {
+        if (kq.choXoa) d.cho = true; else d.daXoa = true;
+        veNutLarkTay(d, g, thang, phai, r);
+        baoXoaLark(kq);
+      }, function (e) { veNutLarkTay(d, g, thang, phai, r); bao('Chưa xoá được: ' + e.message, 8000); });
+    });
+  }));
 }
 
 function veHoSo(ma, nhap) {
@@ -640,7 +800,8 @@ function veHoSo(ma, nhap) {
   var kL = el('div', 'khoiSo'), hopL = el('div');
   kL.appendChild(el('h4', null, '🔗 Dòng bên Lark'));
   var ota = /^(Airbnb|Agoda)$/.test(nhomNguon(s.nguon));
-  hopL.appendChild(el('p', 'nhoNhe', ota ? 'Booking ' + nhomNguon(s.nguon) + ': web không tự ghi sang Lark.' :
+  hopL.appendChild(el('p', 'nhoNhe', s.tu === 'Lark' ? 'Dòng sổ này nhập từ một dòng nhập tay bên Lark. Bị trùng thì bấm tìm rồi xoá dòng đó: bỏ luôn khỏi sổ web.' :
+    ota ? 'Booking ' + nhomNguon(s.nguon) + ': web không tự ghi sang Lark.' :
     dongCuaMa(ma).length ? 'Web tự ghi doanh thu booking này sang Lark mỗi lần lưu. Thấy trùng (bạn nhập tay thêm một dòng) thì bấm tìm rồi xoá dòng nhập tay.' :
     'Booking cũ (không có mã Lark): web không tự ghi sang Lark.'));
   kL.appendChild(hopL);
@@ -1407,6 +1568,7 @@ function veDoanhThu(box) {
   nb.appendChild(nut('⬇ Excel bảng này', 'nutNho', function () { xuatExcelBang(ky, ds); }));
   nb.appendChild(nut('📒 Sổ S1a-HKD', 'nutNho', function () { moS1a(ky); }));
   nb.appendChild(nut('🗂 Ảnh chưa gắn', 'nutNho', moTepLe));
+  nb.appendChild(nut('🧹 Dòng Lark nhập tay', 'nutNho', function () { moLarkTay(); }));
   nb.appendChild(nut('⚙ Cài đặt · nhập Lark', 'nutNho', moCaiDatSo));
   nb.appendChild(nut('↻ Tải lại sổ', 'nutNho', function () { SO_DL = null; ve(); }));
   box.appendChild(nb);
