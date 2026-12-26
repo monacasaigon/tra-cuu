@@ -187,9 +187,10 @@ function tinhSo(s) {
 }
 /* Ngày tiền OTA dự kiến về tài khoản (chủ nhà, 26/12/2026), cho booking sàn chưa chi:
    - Agoda: khoảng 35 ngày sau ngày check-out. Dòng Lark không có ngày ra: lấy ngày vào + 1.
-   - Airbnb: chi 1 ngày sau check-in, tiền về tài khoản khoảng 7 ngày sau đó ("Arriving by" của Airbnb 12/2026) → check-in + 8.
+   - Airbnb: chi 1 ngày sau check-in và tiền về tài khoản ngay ngày đó (chủ nhà xác nhận 26/12/2026; "Arriving by" trên trang
+     Airbnb chỉ là hạn chậm nhất, không phải ngày tiền về) → check-in + 1.
    Sàn đã chi (khoản "OTA trả" mang ngày về tài khoản) thì xem dangVe / ngayVe trong tinhSo. */
-var AGODA_SAU_RA = 35, AIRBNB_SAU_VAO = 8;
+var AGODA_SAU_RA = 35, AIRBNB_SAU_VAO = 1;
 function homNayIso() { return DL && DL.bayGio ? iso(homNay()) : new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); }
 function duKienOTA(s, huy, conThu) {
   var nhom = nhomNguon(s.nguon);
@@ -200,7 +201,7 @@ function duKienOTA(s, huy, conThu) {
   return ra ? { ngay: themNgayIso(ra, AGODA_SAU_RA), uoc: !coRa, san: 'Agoda' } : null;
 }
 function moTaDuKien(x) {
-  return x.duKien.san === 'Airbnb' ? 'Airbnb chi tiền 1 ngày sau check-in, về tài khoản khoảng ' + (AIRBNB_SAU_VAO - 1) + ' ngày sau đó'
+  return x.duKien.san === 'Airbnb' ? 'Airbnb chi tiền ' + AIRBNB_SAU_VAO + ' ngày sau check-in, tiền về tài khoản ngay ngày đó'
     : 'Agoda chuyển tiền khoảng ' + AGODA_SAU_RA + ' ngày sau check-out' + (x.duKien.uoc ? ' (chưa có ngày ra, tính từ ngày vào + 1)' : '');
 }
 function ttSo(s, x) {
@@ -1816,6 +1817,7 @@ function phongTheoSo(v) {
   return (so3 && DL.phong.filter(function (p) { return p.indexOf(so3) >= 0; })[0]) || '';
 }
 // CSV lịch sử chi trả Airbnb: dòng "Payout" đứng trước các dòng (Reservation, Resolution…) của lần chi đó.
+// Ngày nhận = ngày Airbnb gửi (cột Date): tiền về tài khoản ngay ngày đó (chủ nhà xác nhận 26/12/2026), "Arriving by date" chỉ là hạn chậm nhất.
 function otaTuAirbnb(hang) {
   var dau = hang[0].map(function (x) { return String(x).trim(); });
   function cot(r, ten) { var i = dau.indexOf(ten); return i < 0 ? '' : String(r[i] == null ? '' : r[i]).trim(); }
@@ -1844,7 +1846,7 @@ function otaTuAirbnb(hang) {
     b.phi += soCSV(cot(r, 'Service fee')) + soCSV(cot(r, 'Fast pay fee'));
     cotThue.forEach(function (t) { b.thue += Math.abs(soCSV(cot(r, t))); });
     var tienV = soCSV(cot(r, 'Amount')), gui = (chi && chi.gui) || ngay(cot(r, 'Date'));
-    if (tienV) b.chi.push({ ngay: (chi && chi.ve) || gui, soTien: tienV,
+    if (tienV) b.chi.push({ ngay: gui, soTien: tienV,
       ghi: 'Airbnb ' + (loai === 'Reservation' ? 'chi' : loai) + ' gửi ' + ngayVN(gui) + (chi && chi.ma ? ' · mã chi ' + chi.ma : '') });
   });
   var ds = thuTu.map(function (m) {
