@@ -163,9 +163,11 @@ function tinhSo(s) {
   var ds = thuCua(s.ma), ota = laOta(s), phi = soN(s.phi), thue = soN(s.thue), huy = s.tt === 'Đã huỷ';
   var gross = s.tienTay !== '' && s.tienTay != null ? soN(s.tienTay)
     : nhomNguon(s.nguon) === 'Airbnb' && s.tu !== 'Lark' ? soN(s.tien) + phi + thue : soN(s.tien);
-  var daNhan = 0, daHoan = 0, coc = null, dau = null, thieuCT = false, tk = [];
+  var daNhan = 0, daHoan = 0, dangVe = 0, ngayVe = '', coc = null, dau = null, thieuCT = false, tk = [], hom = homNayIso();
   ds.forEach(function (t) {
     var v = soN(t.soTien);
+    // Sàn đã chi nhưng chưa tới ngày tiền về tài khoản (Airbnb "Arriving by", Agoda value date): chưa tính là đã nhận.
+    if (v > 0 && t.tu === 'OTA' && String(t.ngay).slice(0, 10) > hom) { dangVe += v; if (t.ngay > ngayVe) ngayVe = String(t.ngay).slice(0, 10); return; }
     if (v >= 0) daNhan += v; else daHoan -= v;
     if (t.loai === 'Cọc' && !coc) coc = t;
     if (v > 0 && !dau) dau = t;
@@ -178,17 +180,28 @@ function tinhSo(s) {
   var net = huy ? giu : gross - phi - thue;
   return {
     ds: ds, ota: ota, huy: huy, phi: huy ? 0 : phi, thue: huy ? 0 : thue, gross: huy ? giu : gross, net: net,
-    daNhan: giu, daHoan: daHoan, phaiThu: huy ? 0 : net - giu, ngayDat: (coc || dau || {}).ngay || '', coc: coc, duKien: duKienOTA(s, huy, net - giu),
+    daNhan: giu, daHoan: daHoan, phaiThu: huy ? 0 : net - giu, ngayDat: (coc || dau || {}).ngay || '', coc: coc,
+    dangVe: dangVe, ngayVe: ngayVe, duKien: duKienOTA(s, huy, net - giu - dangVe),
     thieuCT: thieuCT, thieuGT: !String(s.fileGT || '').trim() && !String(s.soGT || '').trim(), tk: tk,
   };
 }
-/* Agoda chuyển tiền khoảng 35 ngày sau ngày check-out (chủ nhà, 26/12/2026). Dòng Lark không có ngày ra: lấy ngày vào + 1. */
-var AGODA_SAU_RA = 35;
+/* Ngày tiền OTA dự kiến về tài khoản (chủ nhà, 26/12/2026), cho booking sàn chưa chi:
+   - Agoda: khoảng 35 ngày sau ngày check-out. Dòng Lark không có ngày ra: lấy ngày vào + 1.
+   - Airbnb: chi 1 ngày sau check-in, tiền về tài khoản khoảng 7 ngày sau đó ("Arriving by" của Airbnb 12/2026) → check-in + 8.
+   Sàn đã chi (khoản "OTA trả" mang ngày về tài khoản) thì xem dangVe / ngayVe trong tinhSo. */
+var AGODA_SAU_RA = 35, AIRBNB_SAU_VAO = 8;
+function homNayIso() { return DL && DL.bayGio ? iso(homNay()) : new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); }
 function duKienOTA(s, huy, conThu) {
-  if (huy || !(conThu > 0) || nhomNguon(s.nguon) !== 'Agoda') return null;
+  var nhom = nhomNguon(s.nguon);
+  if (huy || !(conThu > 0) || (nhom !== 'Agoda' && nhom !== 'Airbnb')) return null;
   var coRa = /^\d{4}-\d{2}-\d{2}/.test(String(s.ra)), coVao = /^\d{4}-\d{2}-\d{2}/.test(String(s.vao));
+  if (nhom === 'Airbnb') return coVao ? { ngay: themNgayIso(String(s.vao).slice(0, 10), AIRBNB_SAU_VAO), uoc: false, san: 'Airbnb' } : null;
   var ra = coRa ? String(s.ra).slice(0, 10) : coVao ? themNgayIso(String(s.vao).slice(0, 10), 1) : '';
-  return ra ? { ngay: themNgayIso(ra, AGODA_SAU_RA), uoc: !coRa } : null;
+  return ra ? { ngay: themNgayIso(ra, AGODA_SAU_RA), uoc: !coRa, san: 'Agoda' } : null;
+}
+function moTaDuKien(x) {
+  return x.duKien.san === 'Airbnb' ? 'Airbnb chi tiền 1 ngày sau check-in, về tài khoản khoảng ' + (AIRBNB_SAU_VAO - 1) + ' ngày sau đó'
+    : 'Agoda chuyển tiền khoảng ' + AGODA_SAU_RA + ' ngày sau check-out' + (x.duKien.uoc ? ' (chưa có ngày ra, tính từ ngày vào + 1)' : '');
 }
 function ttSo(s, x) {
   if (x.huy) return x.daNhan > 0 ? ['huy', 'Huỷ · giữ ' + gonK(x.daNhan)] : ['huy', 'Đã huỷ'];
@@ -199,9 +212,12 @@ function ttSo(s, x) {
 }
 function nhanTT(s, x) {
   var t = ttSo(s, x), n = el('span', 'ttSo ' + t[0], t[1]);
-  if (x.duKien && (t[0] === 'chua' || t[0] === 'con')) {
+  if (x.dangVe > 0 && (t[0] === 'chua' || t[0] === 'con')) {
+    n.appendChild(el('small', 'duKien', ' · đang về ' + ngayVNGon(x.ngayVe)));
+    n.title = nhomNguon(s.nguon) + ' đã chi ' + tien(x.dangVe) + ', tiền về tài khoản ngày ' + ngayVN(x.ngayVe) + ' (chưa tính vào Đã nhận)';
+  } else if (x.duKien && (t[0] === 'chua' || t[0] === 'con')) {
     n.appendChild(el('small', 'duKien', ' · dự kiến ' + ngayVNGon(x.duKien.ngay)));
-    n.title = 'Agoda chuyển tiền khoảng ' + AGODA_SAU_RA + ' ngày sau check-out' + (x.duKien.uoc ? ' (chưa có ngày ra, tính từ ngày vào + 1)' : '');
+    n.title = moTaDuKien(x);
   }
   return n;
 }
@@ -777,8 +793,11 @@ function veHoSo(ma, nhap) {
   hangTT.appendChild(nhanTT(s, x));
   hangTT.appendChild(el('span', 'nhoNhe', x.ngayDat ? ' Ngày đặt (nhận cọc): ' + ngayVN(x.ngayDat) : ' Chưa ghi ngày nhận cọc'));
   box.appendChild(hangTT);
-  if (x.duKien) box.appendChild(el('p', 'nhoNhe', '📅 Agoda dự kiến chuyển ' + tien(x.phaiThu) + ' khoảng ngày ' + ngayVN(x.duKien.ngay) +
-    ' (check-out + ' + AGODA_SAU_RA + ' ngày' + (x.duKien.uoc ? ', chưa có ngày ra nên tính từ ngày vào + 1' : '') + '). Tiền về tài khoản thì ghi khoản "OTA trả".'));
+  if (x.dangVe > 0) box.appendChild(el('p', 'nhoNhe', '🚚 ' + nhomNguon(s.nguon) + ' đã chi ' + tien(x.dangVe) + ', tiền về tài khoản ngày ' + ngayVN(x.ngayVe) +
+    ' (theo trang tài chính của sàn). Tới ngày đó sổ tự tính là đã nhận.'));
+  if (x.duKien) box.appendChild(el('p', 'nhoNhe', '📅 ' + x.duKien.san + ' dự kiến chuyển ' + tien(x.phaiThu - x.dangVe) + ' về tài khoản khoảng ngày ' +
+    ngayVN(x.duKien.ngay) + ' (' + (x.duKien.san === 'Airbnb' ? 'check-in + ' + AIRBNB_SAU_VAO + ' ngày' : 'check-out + ' + AGODA_SAU_RA + ' ngày' +
+    (x.duKien.uoc ? ', chưa có ngày ra nên tính từ ngày vào + 1' : '')) + '). Tiền về tài khoản thì ghi khoản "OTA trả".'));
   if (x.huy) box.appendChild(el('p', 'canhBao', 'Đã huỷ ngày ' + ngayVN(s.ngayHuy) + (s.lyDoHuy ? ' · ' + s.lyDoHuy : '') +
     (x.daHoan ? '\nĐã hoàn khách ' + tien(x.daHoan) + ', giữ lại ' + tien(x.daNhan) + '.' : '')));
   if (s.tt === 'Không còn trên lịch') box.appendChild(el('p', 'canhBao', 'Booking này không còn trên lịch (có thể khách huỷ trên ' +
@@ -820,13 +839,15 @@ function veHoSo(ma, nhap) {
     hang('Tiền phòng' + (s.tienTay !== '' ? ' (nhập tay)' : ' (Thu + Cọc trên lịch)'), tien(x.gross));
   }
   hang('Đã nhận', tien(x.daNhan + x.daHoan));
+  if (x.dangVe) hang('Sàn đã chi, đang về (' + ngayVNGon(x.ngayVe) + ')', tien(x.dangVe));
   if (x.daHoan) hang('Đã hoàn khách', '−' + tien(x.daHoan), 'am');
   if (!x.huy) hang(x.phaiThu >= 0 ? 'Còn phải thu' : 'Nhận dư', tien(Math.abs(x.phaiThu)));
   kT.appendChild(tong);
   var dsT = el('div');
   x.ds.forEach(function (t) {
     var d = el('div', 'dongTien'), trai = el('div');
-    trai.appendChild(el('b', soN(t.soTien) < 0 ? 'am' : null, ngayVNGon(t.ngay) + ' · ' + t.loai + ' · ' + (soN(t.soTien) < 0 ? '−' : '') + tien(Math.abs(soN(t.soTien)))));
+    trai.appendChild(el('b', soN(t.soTien) < 0 ? 'am' : null, ngayVNGon(t.ngay) + ' · ' + t.loai + ' · ' + (soN(t.soTien) < 0 ? '−' : '') + tien(Math.abs(soN(t.soTien))) +
+      (t.tu === 'OTA' && soN(t.soTien) > 0 && String(t.ngay).slice(0, 10) > homNayIso() ? ' · ⏳ đang về' : '')));
     var fT = docFile(t.file), nf = fT.length;
     trai.appendChild(el('small', null, [t.hinhThuc, tkCuaKhoan(t) !== t.hinhThuc ? tkCuaKhoan(t) : ''].filter(Boolean).join(' · ') + (nf ? ' · 📎 ' + nf + ' chứng từ' : t.tu === 'Lark' || t.tu === 'OTA' ? '' : ' · chưa có chứng từ') +
       (t.ghi ? ' · ' + t.ghi : '')));
