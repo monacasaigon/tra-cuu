@@ -204,8 +204,11 @@
     padding: 6px 10px; font-weight: 700; font-size: 14px; }
   form .chonPhongFs input { width: auto; padding: 0; }
   .goiYGia { font-size: 12px; font-weight: 500; color: var(--phu); min-height: 16px; }
-  .canhBaoLark { margin: 8px 0 4px; padding: 10px 12px; border-radius: 10px; background: #FEF3C7; border: 1px solid #F59E0B; font-size: 14px; line-height: 1.45; }
+  .canhBaoLark { margin: 18px 0 84px; padding: 10px 12px; border-radius: 10px; background: #FEF3C7; border: 1px solid #F59E0B; font-size: 14px; line-height: 1.45; }
   .canhBaoLark b { display: block; }
+  .canhBaoLark summary { cursor: pointer; font-weight: 700; color: #78350F; }
+  .canhBaoLark summary span { font-weight: 400; color: #92400E; }
+  .canhBaoLark details[open] summary { margin-bottom: 8px; }
   .canhBaoLark ul { margin: 6px 0 8px 18px; padding: 0; font-size: 13px; }
   .canhBaoLark .nhoNhe { font-size: 12.5px; color: #78350F; margin: 4px 0 8px; }
   .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #111827; color: #fff; padding: 11px 16px;
@@ -325,7 +328,6 @@
   </div>
 </div>
 <div class="khung canKhoa" id="manChinh">
-  <div class="canhBaoLark" id="canhBaoLark" hidden></div>
   <div class="chonPhong" id="chonPhong"></div>
   <div id="viecNgay" hidden></div>
   <div class="thanhThang">
@@ -342,6 +344,7 @@
     <span><i class="trong"></i>Xám nhạt: còn trống (thanh 0h → 24h)</span>
   </div>
   <div id="lich"><p class="dangTai">Đang tải lịch…</p></div>
+  <div class="canhBaoLark" id="canhBaoLark" hidden></div>
   <button class="nutMoi" id="nutBooking" type="button">+ Booking mới</button>
 </div>
 
@@ -355,7 +358,7 @@
 /* API: web app Apps Script (Execute as me, Anyone), hàm doPost. Mọi thao tác kèm khoá bí mật của chủ nhà. */
 var API = 'https://script.google.com/macros/s/AKfycbxlyugzghvFzZNkScF2WmAJDVKNSbyo2CA06NLzREdQJ3chM_xY87QUMlzLMkPrdPNU/exec';
 /* Phiên bản trang: đổi mỗi lần sửa trang. Tab mở lâu (vd trên điện thoại) tự dò bản trên GitHub, khác thì hiện nút tải lại. */
-var BAN_TRANG = '2026-12-27b';
+var BAN_TRANG = '2026-12-27c';
 /* Khoá nằm sau dấu # của link (không gửi lên máy chủ GitHub), lưu lại trên máy rồi xoá khỏi thanh địa chỉ. */
 var KHO_KHOA = 'monacaQuanLyKhoa', KHO_DL = 'monacaQuanLyDL';
 function layKhoa(s) { var m = String(s || '').match(/(?:khoa=)?([0-9a-f]{32,})/i); return m ? m[1].toLowerCase() : ''; }
@@ -562,11 +565,28 @@ function tenBookingLark(ma) {
   var g = docGhi(r.ghiChu), p = r.ngayNhan.split('-');
   return soPhong(r.phong) + ' · nhận ' + p[2] + '/' + p[1] + '/' + p[0] + (g.khach ? ' · ' + g.khach : '');
 }
+/* Việc chờ bên Lark (chủ nhà, 27/12/2026): để cuối trang, thu gọn một dòng tóm tắt; bấm vào mới hiện chi tiết. */
+var MO_LARK = false;
 function veCanhBaoLark() {
-  var hop = byId('canhBaoLark'), c = DL && DL.larkCho;
-  hop.textContent = '';
-  hop.hidden = !c || !(c.so || c.xoa || c.ct);
-  if (hop.hidden) return;
+  var khung = byId('canhBaoLark'), c = DL && DL.larkCho;
+  khung.textContent = '';
+  khung.hidden = !c || !(c.so || c.xoa || c.ct);
+  if (khung.hidden) return;
+  var tom = [], ct = c.ct;
+  if (c.so) tom.push(c.so + ' booking chưa ghi sang Lark');
+  if (c.xoa) tom.push(c.xoa + ' dòng chờ xoá');
+  if (ct) tom.push(ct.xong ? 'đã đọc xong chứng từ' : 'đọc chứng từ ' + ((ct.tong || 0) - (ct.con == null ? ct.tong || 0 : ct.con)) + '/' + (ct.tong || 0));
+  var det = el('details'), sum = el('summary', null, (c.so || c.xoa ? '⚠ ' : '📷 ') + 'Việc chờ bên Lark ');
+  sum.appendChild(el('span', null, '· ' + tom.join(' · ') + (MO_LARK ? '' : ' (bấm để xem)')));
+  det.appendChild(sum);
+  det.open = MO_LARK;
+  det.addEventListener('toggle', function () {
+    MO_LARK = det.open;
+    sum.lastChild.textContent = '· ' + tom.join(' · ') + (MO_LARK ? '' : ' (bấm để xem)');
+  });
+  var hop = el('div');
+  det.appendChild(hop);
+  khung.appendChild(det);
   if (c.so) {
     hop.appendChild(el('b', null, '⚠ ' + c.so + ' booking chưa ghi được doanh thu sang Lark'));
     var ul = el('ul');
