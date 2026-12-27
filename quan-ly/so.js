@@ -88,6 +88,8 @@ var TT_LOC = [['chua', 'Chưa nhận tiền'], ['con', 'Còn phải thu'], ['du'
     '.bangDt tr.tong td { font-weight: 800; border-top: 2px solid var(--dau); }' +
     '.bangDt tr.bk { cursor: pointer; } .bangDt tr.bk:hover td { background: #F9FAFB; }' +
     '.bangDt td.am { color: #B91C1C; }' +
+    '.bangDt tr.sap td { color: #1D4ED8; font-style: italic; } .bangDt tr.tre td:nth-child(2) { color: #B45309; font-weight: 700; }' +
+    '.tomTatDt b.sapVe { color: #1D4ED8; } .tomTatDt b.am { color: #B91C1C; }' +
     '.bangDt td .khachDt { max-width: 180px; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: bottom; }' +
     '.nutDt { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }' +
     '.chuaSo { background: #FEF3C7; border-radius: 10px; padding: 8px 12px; margin: 10px 0; font-size: 14px; }' +
@@ -1466,6 +1468,61 @@ function moTaBooking(s, ngan) {
     : ngayVN(vao) + (ra && vao.length > 10 ? ' ' + vao.slice(11) + '–' + ra.slice(11) : '')));
 }
 
+/* Tài khoản (hoặc hình thức, truong = 'hinhThuc') hay nhận tiền của một sàn: giá trị dùng nhiều nhất ở các khoản "OTA trả" của sàn đó. */
+function tkHayCuaSan(nhom, truong) {
+  var dem = {}, k = truong || 'taiKhoan';
+  (SO_DL ? SO_DL.thu : []).forEach(function (t) {
+    var s = soCua(t.ma);
+    if (t.loai === 'OTA trả' && t[k] && s && nhomNguon(s.nguon) === nhom) dem[t[k]] = (dem[t[k]] || 0) + 1;
+  });
+  return Object.keys(dem).sort(function (a, b) { return dem[b] - dem[a]; })[0] || '';
+}
+/* Tiền sẽ nhận nhưng chưa có khoản trong sổ (chủ nhà, 27/12/2026: chọn kỳ theo ngày nhận tiền thì phải thấy hết tiền sẽ về):
+   - OTA chưa chi: phần còn lại vào ngày dự kiến (Agoda check-out + 35, Airbnb check-in + 1 — xem duKienOTA); sàn khác: ngày check-in.
+     Sàn đã chi mà chưa về tài khoản thì đã có khoản "OTA trả" mang ngày về, không tính lại ở đây.
+   - Khách trực tiếp còn nợ sau cọc: phần còn lại vào ngày check-in.
+   - Booking trên lịch chưa có trong sổ: theo số trên lịch (trực tiếp: "Thu" lúc check-in, coi như cọc đã nhận; OTA: Thu + Cọc).
+   Ngày dự kiến đã qua mà chưa ghi nhận → xếp vào hôm nay, ghi "trễ". */
+function tienSapNhan(hom) {
+  var kq = [], nho = {};
+  function hay(nhom, k) { var m = nhom + '|' + k; if (!(m in nho)) nho[m] = tkHayCuaSan(nhom, k); return nho[m]; }
+  function them(s, nhom, con, ngay, ghi, r) {
+    var ota = NGUON_OTA.indexOf(nhom) >= 0;
+    kq.push({
+      s: s, r: r || null, ngay: ngay < hom ? hom : ngay, tien: con, trang: ngay < hom ? 'tre' : 'duKien', ngayDuKien: ngay,
+      t: { ngay: ngay < hom ? hom : ngay, loai: ota ? 'OTA trả' : 'Còn phải thu', soTien: con,
+        hinhThuc: ota ? hay(nhom, 'hinhThuc') || 'Chuyển khoản' : 'Chưa rõ', taiKhoan: ota ? hay(nhom, 'taiKhoan') || 'Chưa rõ' : 'Chưa rõ',
+        file: '', tu: 'duKien', ghi: ghi },
+    });
+  }
+  SO_DL.so.forEach(function (s) {
+    if (s.tt === 'Không còn trên lịch' || !/^\d{4}-\d{2}-\d{2}/.test(String(s.vao))) return;
+    var x = tinhSo(s), con = Math.round(x.phaiThu - x.dangVe), nhom = nhomNguon(s.nguon);
+    if (x.huy || !(con > 0)) return;
+    var ngay = x.duKien ? x.duKien.ngay : String(s.vao).slice(0, 10);
+    them(s, nhom, con, ngay, x.duKien ? moTaDuKien(x) : x.ota ? nhom + ': chưa rõ ngày chi, tạm lấy ngày check-in'
+      : 'Khách trả phần còn lại lúc check-in' + (x.daNhan > 0 ? ' (đã nhận ' + tien(x.daNhan) + ')' : ''));
+  });
+  bookingChuaVaoSo({ tu: '', den: '9999-12-31' }).forEach(function (c) {
+    var g = docGhi(c.r.ghiChu), nguon = g.nguon || (loai(c.r) === 'airbnb' ? 'Airbnb' : ''), nhom = nhomNguon(nguon);
+    var ota = NGUON_OTA.indexOf(nhom) >= 0, con = Math.round(ota ? soN(g.thu) + soN(g.coc) : soN(g.thu));
+    if (!(con > 0)) return;
+    var s = { phong: c.r.phong, nguon: nguon, khach: tenKhach(c.r), sdt: g.sdt || '', maDat: g.ma || '', vao: iso(c.vao), ra: iso(c.ra) };
+    var dk = ota ? duKienOTA(s, false, con) : null, ngay = dk ? dk.ngay : s.vao;
+    if (ngay < hom) return;   // đã qua mà chưa có hồ sơ: không đoán là còn nợ (xem cảnh báo "chưa có trong sổ")
+    them(s, nhom, con, ngay, 'Booking trên lịch chưa có hồ sơ trong sổ: số tiền theo lịch' +
+      (!ota && soN(g.coc) > 0 ? ' (cọc ' + tien(soN(g.coc)) + ' coi như đã nhận, chưa ghi vào sổ)' : ''), c.r);
+  });
+  return kq;
+}
+function nhanLoaiDong(d) {
+  var t = d.t;
+  if (d.trang === 'dangVe') return t.loai + ' · đang về';
+  if (d.trang === 'duKien') return t.loai + ' · dự kiến';
+  if (d.trang === 'tre') return t.loai + ' · trễ (dự kiến ' + ngayVNGon(d.ngayDuKien) + ')';
+  return t.loai;
+}
+
 /* Dòng của bảng theo bộ lọc. che 'o': mỗi booking một dòng theo ngày check-in (booking huỷ: theo ngày huỷ);
    che 'tien': mỗi khoản thu / hoàn một dòng theo ngày tiền. */
 function dongDoanhThu(ky, boQuaLoc) {
@@ -1479,12 +1536,21 @@ function dongDoanhThu(ky, boQuaLoc) {
   }
   var kq = [];
   if (DT.che === 'tien' && !boQuaLoc || boQuaLoc === 'tien') {
+    // Trạng thái (chế độ dòng tiền): đã nhận / sắp nhận (sàn đã chi chưa về + dự kiến); không chọn = cả hai.
+    var hom = homNayIso(), thieuCT = L.tt.indexOf('thieuCT') >= 0;
+    var lNhan = L.tt.indexOf('daNhan') >= 0, lSap = L.tt.indexOf('sapNhan') >= 0, muonNhan = lNhan || !lSap, muonSap = lSap || !lNhan;
     SO_DL.thu.forEach(function (t) {
       if (!(t.ngay >= ky.tu && t.ngay < ky.den)) return;
-      var s = soCua(t.ma);
+      var s = soCua(t.ma), v = soN(t.soTien), dangVe = v > 0 && t.tu === 'OTA' && String(t.ngay).slice(0, 10) > hom;
+      if (dangVe ? !muonSap : !muonNhan) return;
       if (!hopSo(s) || !hop(L.hinhThuc, t.hinhThuc) || !hop(L.taiKhoan, tkCuaKhoan(t))) return;
-      if (L.tt.length && L.tt.indexOf('thieuCT') >= 0 && String(t.file || '').trim()) return;
-      kq.push({ t: t, s: s, ngay: t.ngay, tien: soN(t.soTien) });
+      if (thieuCT && String(t.file || '').trim()) return;
+      kq.push({ t: t, s: s, ngay: t.ngay, tien: v, trang: dangVe ? 'dangVe' : 'nhan' });
+    });
+    // Tiền chưa có khoản trong sổ nhưng sẽ nhận trong kỳ: OTA chưa chi (ngày dự kiến), khách còn nợ sau cọc (ngày check-in).
+    if (!boQuaLoc && muonSap && !thieuCT) tienSapNhan(hom).forEach(function (d) {
+      if (!(d.ngay >= ky.tu && d.ngay < ky.den) || !hopSo(d.s) || !hop(L.hinhThuc, d.t.hinhThuc) || !hop(L.taiKhoan, tkCuaKhoan(d.t))) return;
+      kq.push(d);
     });
   } else {
     SO_DL.so.forEach(function (s) {
@@ -1581,7 +1647,7 @@ function veDoanhThu(box) {
   hangChip('Hình thức', 'hinhThuc', SO_DL.hinhThuc || ['Tiền mặt', 'Chuyển khoản', 'OTA']);
   hangChip('Tài khoản', 'taiKhoan', cd.taiKhoan || []);
   if (DT.che === 'o') hangChip('Trạng thái', 'tt', TT_LOC);
-  else hangChip('Trạng thái', 'tt', [['thieuCT', 'Thiếu chứng từ']]);
+  else hangChip('Trạng thái', 'tt', [['daNhan', 'Đã nhận'], ['sapNhan', 'Sắp nhận (dự kiến)'], ['thieuCT', 'Thiếu chứng từ']]);
   var hT = el('div', 'hangDt'), iTim = el('input');
   iTim.type = 'search'; iTim.placeholder = 'Tìm tên, SĐT, mã đặt, số giấy tờ…'; iTim.value = DT.tim;
   iTim.addEventListener('change', function () { DT.tim = iTim.value; DT.view = ''; ve(); });
@@ -1611,12 +1677,17 @@ function veDoanhThu(box) {
     o('Đã nhận', tien(nh));
     o('Còn phải thu', tien(con));
   } else {
-    var vao = 0, raT = 0, theo = {};
-    ds.forEach(function (d) { if (d.tien >= 0) vao += d.tien; else raT -= d.tien; theo[d.t.hinhThuc || '—'] = (theo[d.t.hinhThuc || '—'] || 0) + d.tien; });
-    o('Tiền vào', tien(vao));
-    o('Hoàn khách', tien(raT));
-    o('Thu ròng', tien(vao - raT));
-    Object.keys(theo).forEach(function (k) { o(k === 'OTA' ? 'Qua OTA' : k, tien(theo[k])); });
+    var daVe = 0, sapVe = 0, raT = 0, theo = {};
+    ds.forEach(function (d) {
+      if (d.tien < 0) raT -= d.tien; else if (d.trang === 'nhan') daVe += d.tien; else sapVe += d.tien;
+      theo[d.t.hinhThuc || '—'] = (theo[d.t.hinhThuc || '—'] || 0) + d.tien;
+    });
+    o('Tiền vào trong kỳ', tien(daVe + sapVe));
+    o('Đã nhận', tien(daVe));
+    o('Sắp nhận (dự kiến)', tien(sapVe), 'sapVe');
+    if (raT) o('Hoàn khách', tien(raT), 'am');
+    o('Thu ròng', tien(daVe + sapVe - raT));
+    Object.keys(theo).forEach(function (k) { o(k === 'OTA' ? 'Qua OTA' : k === 'Chưa rõ' ? 'Chưa rõ hình thức' : k, tien(theo[k])); });
   }
   box.appendChild(tt);
 
@@ -1654,7 +1725,7 @@ function veDoanhThu(box) {
     var dsN = theoNhom[k];
     if (DT.nhom) dongTong(k + ' · ' + dsN.length, cong(dsN), 'nhom');
     dsN.forEach(function (d) {
-      var s = d.s || {}, r = el('tr', 'bk');
+      var s = d.s || {}, r = el('tr', 'bk' + (d.trang && d.trang !== 'nhan' ? ' sap' : '') + (d.trang === 'tre' ? ' tre' : ''));
       function td(v, cls) { r.appendChild(el('td', cls || null, v)); }
       if (DT.che === 'o') {
         var x = d.x;
@@ -1669,12 +1740,14 @@ function veDoanhThu(box) {
         var ttd = el('td'); ttd.appendChild(nhanTT(s, x)); r.appendChild(ttd);
       } else {
         var t = d.t;
-        td(ngayVNGon(t.ngay)); td(t.loai); td((d.tien < 0 ? '−' : '') + tien(Math.abs(d.tien)), 'so' + (d.tien < 0 ? ' am' : ''));
+        td(ngayVNGon(t.ngay)); td(nhanLoaiDong(d)); td((d.tien < 0 ? '−' : '') + tien(Math.abs(d.tien)), 'so' + (d.tien < 0 ? ' am' : ''));
+        if (t.ghi && t.tu === 'duKien') r.title = t.ghi;
         td(t.hinhThuc === 'OTA' ? 'Qua OTA' : t.hinhThuc || '—'); td(tkCuaKhoan(t)); td(s.phong ? soPhong(s.phong) : '');
         var kc2 = el('td'); kc2.appendChild(el('span', 'khachDt', s.khach || s.hoTen || '—')); r.appendChild(kc2);
-        td(s.vao ? ngayVNGon(s.vao) : ''); td(String(t.file || '').trim() ? '✓' : t.tu === 'Lark' || t.tu === 'OTA' ? '' : '✗');
+        td(s.vao ? ngayVNGon(s.vao) : ''); td(String(t.file || '').trim() ? '✓' : t.tu === 'Lark' || t.tu === 'OTA' || t.tu === 'duKien' ? '' : '✗');
       }
       if (s.ma) r.addEventListener('click', function () { moHoSo({ ma: s.ma }); });
+      else if (d.r) r.addEventListener('click', function () { moHoSo({ r: d.r }); });
       body.appendChild(r);
     });
   });
@@ -1708,8 +1781,11 @@ function veDoanhThu(box) {
   nb.appendChild(nut('⚙ Cài đặt · nhập Lark', 'nutNho', moCaiDatSo));
   nb.appendChild(nut('↻ Tải lại sổ', 'nutNho', function () { SO_DL = null; ve(); }));
   box.appendChild(nb);
-  box.appendChild(el('p', 'nhoNhe', 'Bấm một dòng để mở hồ sơ booking. Doanh thu theo ngày check-in; booking huỷ có giữ tiền tính vào ngày huỷ. ' +
-    'Dòng nhập từ Lark lấy ngày check-in làm ngày nhận tiền.'));
+  box.appendChild(el('p', 'nhoNhe', DT.che === 'o'
+    ? 'Bấm một dòng để mở hồ sơ booking. Doanh thu theo ngày check-in; booking huỷ có giữ tiền tính vào ngày huỷ. Dòng nhập từ Lark lấy ngày check-in làm ngày nhận tiền.'
+    : 'Bấm một dòng để mở hồ sơ booking. Dòng chữ nghiêng màu xanh là tiền sắp nhận: "đang về" = sàn đã chi, chờ tiền về tài khoản; ' +
+      '"dự kiến" = Agoda ~' + AGODA_SAU_RA + ' ngày sau check-out, Airbnb ' + AIRBNB_SAU_VAO + ' ngày sau check-in, khách trực tiếp trả phần còn lại (sau cọc) lúc check-in; ' +
+      '"trễ" = đã qua ngày dự kiến mà chưa ghi nhận, xếp vào hôm nay. Ghi khoản thu thì dòng dự kiến tự mất. Dòng nhập từ Lark lấy ngày check-in làm ngày nhận tiền.'));
 }
 
 function bookingChuaVaoSo(ky) {
@@ -1722,7 +1798,7 @@ function bookingChuaVaoSo(ky) {
     if (ngay < tu || ngay >= ky.den) return;
     if (SO_DL.so.some(function (s) { return (s.tu === 'Lark' || s.tu === 'OTA') && s.phong === r.phong && String(s.vao).slice(0, 10) === ngay; })) return;
     if (dongSoCuaBooking(r, ds, g)) return;   // dòng Lark / sàn lệch ngày một hôm (khách vào sau 0h) hoặc cùng mã đặt
-    kq.push({ r: ds[0], vao: g.vao });
+    kq.push({ r: ds[0], vao: g.vao, ra: g.ra });
   });
   return kq.sort(function (a, b) { return a.vao - b.vao; });
 }
@@ -1943,12 +2019,7 @@ function veNhapOTA(f, hop, ten) {
     });
   }
   // Tài khoản nhận tiền của sàn: mặc định là tài khoản hay dùng nhất ở các khoản "OTA trả" của sàn này.
-  var dem = {};
-  (SO_DL ? SO_DL.thu : []).forEach(function (t) {
-    var s = soCua(t.ma);
-    if (t.loai === 'OTA trả' && t.taiKhoan && s && nhomNguon(s.nguon) === f.nguon) dem[t.taiKhoan] = (dem[t.taiKhoan] || 0) + 1;
-  });
-  var hay = Object.keys(dem).sort(function (a, b) { return dem[b] - dem[a]; })[0] || '';
+  var hay = tkHayCuaSan(f.nguon);
   var hT = hangO(), sTk = el('select');
   sTk.appendChild(el('option', null, '(giữ như trong sổ)')).value = '';
   (cd.taiKhoan || []).forEach(function (t) { sTk.appendChild(el('option', null, t)).value = t; });
@@ -2149,7 +2220,7 @@ function xuatExcelBang(ky, ds) {
     } else {
       var t = d.t;
       tong[0] += d.tien;
-      dong.push([s5(ngayVN(t.ngay)), s5(t.loai), s8(d.tien), s5(t.hinhThuc), s5(tkCuaKhoan(t)), s5(tenGon(s.phong || '')), s5(s.khach || s.hoTen),
+      dong.push([s5(ngayVN(t.ngay)), s5(nhanLoaiDong(d)), s8(d.tien), s5(t.hinhThuc), s5(tkCuaKhoan(t)), s5(tenGon(s.phong || '')), s5(s.khach || s.hoTen),
         s5(s.nguon), s5(ngayVN(s.vao)), s5(t.ghi), s5(docFile(t.file).map(function (f) { return f.url; }).join(' '))]);
     }
   });
