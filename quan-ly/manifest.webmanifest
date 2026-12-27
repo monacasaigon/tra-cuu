@@ -1,0 +1,20 @@
+{
+  "name": "Monaca · Quản lý lịch phòng",
+  "short_name": "Lịch Monaca",
+  "description": "Lịch phòng, booking và sổ doanh thu Monaca Homestay",
+  "id": "/tra-cuu/quan-ly/",
+  "start_url": "/tra-cuu/quan-ly/",
+  "scope": "/tra-cuu/quan-ly/",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "vi",
+  "dir": "ltr",
+  "background_color": "#F3F4F6",
+  "theme_color": "#790013",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}

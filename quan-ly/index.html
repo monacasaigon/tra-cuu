@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lịch Monaca">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20100%20100'%3E%3Ctext%20y%3D'.9em'%20font-size%3D'90'%3E%F0%9F%97%93%3C%2Ftext%3E%3C%2Fsvg%3E">
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
@@ -179,6 +182,8 @@
   form input[readonly], form input:disabled, form select:disabled { background: #F3F4F6; color: var(--phu); }
   form .rong { grid-column: 1 / -1; }
   .goiY { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 10px; }
+  .buocCai { margin: 12px 0 14px; padding-left: 22px; }
+  .buocCai li { margin: 0 0 8px; }
   .goiY button { border: 1px dashed #9CA3AF; background: var(--the); border-radius: 999px; padding: 5px 10px; font-size: 13px; }
   .canhBao { background: #FEF3C7; color: #78350F; border-radius: 8px; padding: 8px 10px; font-size: 14px; margin-bottom: 10px; white-space: pre-line; }
   .ghiChuGop { background: #DBEAFE; color: #1E3A8A; border-radius: 8px; padding: 8px 10px; font-size: 14px; margin-bottom: 10px; }
@@ -306,12 +311,14 @@
   <button class="nutNho canKhoa" id="nutDongBo" type="button" title="Đọc lịch Airbnb ngay">↻ Đồng bộ Airbnb</button>
   <button class="nutNho canKhoa" id="nutTaiLai" type="button">Tải lại</button>
   <a class="nutNho canKhoa" id="linkSheet" target="_blank" rel="noopener">Mở Sheet ↗</a>
+  <button class="nutNho canKhoa" id="nutCaiApp" type="button" hidden>📲 Cài app</button>
   <button class="nutNho canKhoa" id="nutThoat" type="button" title="Xoá khoá quản lý khỏi máy này">Thoát</button>
 </header>
 <div class="khung" id="manKhoa" hidden>
   <div class="the">
     <h2>Mở trang quản lý lịch</h2>
     <p>Dán link quản lý vào ô dưới (lấy trong Sheet: menu 🏡 Homestay → 🗓 Trang quản lý lịch). Trang sẽ nhớ trên máy này.</p>
+    <p id="goiYApp" hidden>Mới cài app trên iPhone: mở trang quản lý bằng Safari như mọi khi, bấm <b>📲 Cài app</b> → <b>Sao chép link quản lý</b>, rồi quay lại đây dán vào ô dưới (chỉ cần làm một lần).</p>
     <div class="loiTai" id="loiKhoa" hidden></div>
     <input id="oKhoa" type="text" autocomplete="off" placeholder="https://monacasaigon.github.io/tra-cuu/quan-ly/#khoa=…">
     <button class="nutLon" id="nutKhoa" type="button">Mở lịch</button>
@@ -348,7 +355,7 @@
 /* API: web app Apps Script (Execute as me, Anyone), hàm doPost. Mọi thao tác kèm khoá bí mật của chủ nhà. */
 var API = 'https://script.google.com/macros/s/AKfycbxlyugzghvFzZNkScF2WmAJDVKNSbyo2CA06NLzREdQJ3chM_xY87QUMlzLMkPrdPNU/exec';
 /* Phiên bản trang: đổi mỗi lần sửa trang. Tab mở lâu (vd trên điện thoại) tự dò bản trên GitHub, khác thì hiện nút tải lại. */
-var BAN_TRANG = '2026-12-27a';
+var BAN_TRANG = '2026-12-27b';
 /* Khoá nằm sau dấu # của link (không gửi lên máy chủ GitHub), lưu lại trên máy rồi xoá khỏi thanh địa chỉ. */
 var KHO_KHOA = 'monacaQuanLyKhoa', KHO_DL = 'monacaQuanLyDL';
 function layKhoa(s) { var m = String(s || '').match(/(?:khoa=)?([0-9a-f]{32,})/i); return m ? m[1].toLowerCase() : ''; }
@@ -2275,6 +2282,71 @@ byId('nutBanMoi').addEventListener('click', function () {
 setTimeout(kiemBanMoi, 3000);
 setInterval(kiemBanMoi, 30 * 60000);
 window.addEventListener('beforeunload', function (e) { if (HANG.length) { e.preventDefault(); e.returnValue = ''; } });
+
+/* App trên điện thoại (chủ nhà, 27/12/2026): trang cài được như app (manifest.webmanifest + sw.js, biểu tượng logo Monaca),
+   luôn chạy bản mới nhất trên GitHub nên không phải cập nhật app. Android (Chrome): bấm "Cài app" là cài, dùng chung khoá với
+   Chrome. iPhone: Safari → Chia sẻ → Thêm vào MH chính; app trên màn hình chính có bộ nhớ riêng, nên lần đầu mở phải dán lại
+   link quản lý (nút "Sao chép link quản lý" trong hướng dẫn). */
+var CAI_APP = null;
+var LA_APP = !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+var LA_ANDROID = /Android/i.test(navigator.userAgent);
+var LA_IOS = !LA_ANDROID && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); CAI_APP = e; if (!LA_APP) byId('nutCaiApp').hidden = false; });
+window.addEventListener('appinstalled', function () { CAI_APP = null; byId('nutCaiApp').hidden = true; bao('Đã cài app Lịch Monaca ✓', 5000); });
+if (!LA_APP && (LA_IOS || LA_ANDROID)) byId('nutCaiApp').hidden = false;
+if (LA_APP && LA_IOS) byId('goiYApp').hidden = false;
+byId('nutCaiApp').addEventListener('click', moCaiApp);
+function linkQuanLy() { return location.origin + location.pathname + '#khoa=' + KHOA; }
+function chepChu(s) {
+  if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(s);
+  return new Promise(function (ok, hong) {
+    var o = el('textarea');
+    o.value = s; o.setAttribute('readonly', ''); o.style.position = 'fixed'; o.style.opacity = '0';
+    document.body.appendChild(o); o.select();
+    var xong = false;
+    try { xong = document.execCommand('copy'); } catch (e) {}
+    o.remove();
+    if (xong) ok(); else hong(new Error('không sao chép được'));
+  });
+}
+function moCaiApp() {
+  if (CAI_APP) {   // Android / máy tính có Chrome: hộp cài app của trình duyệt
+    var p = CAI_APP;
+    CAI_APP = null;
+    p.prompt();
+    p.userChoice.then(function (c) { if (c.outcome === 'accepted') byId('nutCaiApp').hidden = true; }, function () {});
+    return;
+  }
+  var box = byId('ngang');
+  box.style.setProperty('--mp', '#790013');
+  box.style.setProperty('--mn', '#FDE8EA');
+  box.textContent = '';
+  var dau = el('div', 'dongX');
+  dau.appendChild(el('h3', null, '📲 Cài app Lịch Monaca'));
+  dau.appendChild(nut('✕', 'nutNho', dongPhu));
+  box.appendChild(dau);
+  var buoc = LA_IOS ? [
+    'Bấm nút "Sao chép link quản lý" bên dưới trước (app mới cài sẽ hỏi link này một lần).',
+    'Mở trang này bằng Safari. Đang mở trong Zalo / Messenger thì bấm ⋯ → "Mở bằng Safari".',
+    'Bấm nút Chia sẻ (ô vuông có mũi tên đi lên), kéo xuống chọn "Thêm vào MH chính" → Thêm.',
+    'Mở app Lịch Monaca trên màn hình chính, dán link vào ô → Mở lịch. Từ lần sau mở là vào thẳng lịch.'
+  ] : [
+    'Mở trang này bằng Chrome.',
+    'Bấm menu ⋮ ở góc trên → "Cài đặt ứng dụng" (hoặc "Thêm vào màn hình chính") → Cài đặt.',
+    'Mở app Lịch Monaca trên màn hình chính: app dùng chung khoá quản lý với Chrome nên vào thẳng lịch.'
+  ];
+  var ol = el('ol', 'buocCai');
+  buoc.forEach(function (s) { ol.appendChild(el('li', null, s)); });
+  box.appendChild(ol);
+  if (LA_IOS && KHOA) box.appendChild(nut('📋 Sao chép link quản lý', 'nutLon', function () {
+    chepChu(linkQuanLy()).then(function () { bao('Đã sao chép link quản lý. Cài app xong thì dán vào app ngay nhé.', 6000); },
+      function () { bao('Máy không cho sao chép tự động. Lấy link trong Sheet: menu 🏡 Homestay → 🗓 Trang quản lý lịch.', 8000); });
+  }));
+  box.appendChild(el('p', 'nhoNhe', 'App là chính trang này nên luôn chạy bản mới nhất, không cần cập nhật qua App Store / CH Play. ' +
+    'Link quản lý là chìa khoá vào sổ: chỉ dán vào app, đừng gửi cho người khác.'));
+  byId('phu').hidden = false;
+}
 
 byId('nutThoat').addEventListener('click', function () { quenKhoa(); location.reload(); });
 byId('nutKhoa').addEventListener('click', function () {
