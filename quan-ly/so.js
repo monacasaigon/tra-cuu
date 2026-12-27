@@ -225,11 +225,14 @@ function nhanTT(s, x) {
   return n;
 }
 
-/* Dòng lịch của một booking: theo mã; chưa có mã thì các dòng cùng phòng, cùng ghi chú, nối nhau dưới 1 ngày. */
+/* Dòng lịch của một booking: theo mã; chưa có mã thì các dòng cùng phòng, cùng ghi chú, nối nhau dưới 1 ngày.
+   Dòng Airbnb tự đồng bộ: mỗi dòng là một lượt đặt riêng (đồng bộ đã gộp các đêm của một lượt), không gộp với dòng liền kề —
+   chủ nhà, 27/12/2026: 5 lượt Airbnb nối nhau phòng 202 (07–14/12) từng bị gắn chung một mã sổ, mất tên khách. */
 function dongCuaMa(ma) { return DL ? DL.dong.filter(function (r) { return ma && docGhi(r.ghiChu).lark === ma; }) : []; }
 function dongCuaBooking(r) {
   var ma = docGhi(r.ghiChu).lark;
   if (ma) return dongCuaMa(ma);
+  if (String(r.ghiChu).indexOf(GHI_AIRBNB) >= 0) return [r];
   var ds = [r], doi = true;
   while (doi) {
     doi = false;
