@@ -358,7 +358,7 @@
 /* API: web app Apps Script (Execute as me, Anyone), hàm doPost. Mọi thao tác kèm khoá bí mật của chủ nhà. */
 var API = 'https://script.google.com/macros/s/AKfycbxlyugzghvFzZNkScF2WmAJDVKNSbyo2CA06NLzREdQJ3chM_xY87QUMlzLMkPrdPNU/exec';
 /* Phiên bản trang: đổi mỗi lần sửa trang. Tab mở lâu (vd trên điện thoại) tự dò bản trên GitHub, khác thì hiện nút tải lại. */
-var BAN_TRANG = '2026-12-27c';
+var BAN_TRANG = '2026-12-27d';
 /* Khoá nằm sau dấu # của link (không gửi lên máy chủ GitHub), lưu lại trên máy rồi xoá khỏi thanh địa chỉ. */
 var KHO_KHOA = 'monacaQuanLyKhoa', KHO_DL = 'monacaQuanLyDL';
 function layKhoa(s) { var m = String(s || '').match(/(?:khoa=)?([0-9a-f]{32,})/i); return m ? m[1].toLowerCase() : ''; }
@@ -2349,7 +2349,10 @@ function moCaiApp() {
   var buoc = LA_IOS ? [
     'Bấm nút "Sao chép link quản lý" bên dưới trước (app mới cài sẽ hỏi link này một lần).',
     'Mở trang này bằng Safari. Đang mở trong Zalo / Messenger thì bấm ⋯ → "Mở bằng Safari".',
-    'Bấm nút Chia sẻ (ô vuông có mũi tên đi lên), kéo xuống chọn "Thêm vào MH chính" → Thêm.',
+    'Mở nút Chia sẻ (ô vuông có mũi tên đi lên). iOS 26 trở lên: nút này nằm trong menu — bấm biểu tượng ≡ ở bên trái chữ ' +
+      location.host + ' (hoặc nút ⋯ nếu có) rồi chọn Chia sẻ. iOS cũ: nút nằm sẵn ở thanh dưới cùng.',
+    'Trong bảng Chia sẻ, kéo lên (hoặc bấm "Xem thêm") để thấy "Thêm vào MH chính", bấm vào, giữ "Mở dưới dạng ứng dụng web" đang bật → Thêm.',
+    'Không tìm thấy nút Chia sẻ: vào Cài đặt → Ứng dụng → Safari → mục Tab → chọn "Dưới cùng"; thanh dưới Safari sẽ hiện lại nút ô vuông mũi tên lên.',
     'Mở app Lịch Monaca trên màn hình chính, dán link vào ô → Mở lịch. Từ lần sau mở là vào thẳng lịch.'
   ] : [
     'Mở trang này bằng Chrome.',
