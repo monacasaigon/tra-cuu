@@ -2868,7 +2868,8 @@ function veKhoiBang(box) {
   k.appendChild(el('b', null, '📊 Bảng dữ liệu trong Google Sheet'));
   var lk = b.lark || {};
   k.appendChild(el('small', null, 'Tab 📊 Theo tháng · 📊 Booking · 📊 Tiền thu · 📊 Chi phí' + (lk.luc ? ' · 📊 Lark' : '') +
-    ' trong Sheet là bảng (Table) để lọc, sắp xếp tuỳ ý; web tự chép lại mỗi 3 tiếng (sửa trong các tab 📊 không đổi dữ liệu gốc). ' +
+    (b.kieu === 'loc' ? ' trong Sheet có nút lọc ở hàng tiêu đề (bấm biểu tượng lọc để lọc, sắp xếp tuỳ ý)' : ' trong Sheet là bảng (Table) để lọc, sắp xếp tuỳ ý') +
+    '; web tự chép lại mỗi 3 tiếng (sửa trong các tab 📊 không đổi dữ liệu gốc). ' +
     (b.luc ? 'Lần chép gần nhất: ' + ngayVN(b.luc) + ' ' + b.luc.slice(11, 16) + '. ' : 'Chưa chép lần nào. ') +
     (lk.luc ? 'Bảng Lark gốc: ' + lk.dong + ' dòng, chép lúc ' + ngayVN(lk.luc) + ' ' + lk.luc.slice(11, 16) + '. ' : '') + (lk.loi ? lk.loi : '')));
   var n = nut('📊 Cập nhật bảng Sheet ngay', 'nutNho', function () {
