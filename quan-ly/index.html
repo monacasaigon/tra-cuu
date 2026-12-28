@@ -38,6 +38,7 @@
   .nutNho:disabled { opacity: .55; cursor: default; }
   .khung { max-width: 1100px; margin: 0 auto; padding: 12px 14px; }
   .chonPhong { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+  @media (min-width: 700px) { .chonPhong { flex-wrap: wrap; overflow-x: visible; } }   /* máy tính: thấy đủ mục, không cuộn ngang */
   .chonPhong button { border: 2px solid var(--mp); background: var(--the); color: var(--mp); border-radius: 8px; padding: 7px 14px;
     white-space: nowrap; font-weight: 700; }
   .chonPhong button.on { background: var(--mp); color: #fff; }
@@ -371,12 +372,12 @@
 </div>
 <div class="toast" id="toast" hidden></div>
 
-<script src="so.js?v=2026-12-28c"></script>
+<script src="so.js?v=2026-12-28d"></script>
 <script>
 /* API: web app Apps Script (Execute as me, Anyone), hàm doPost. Mọi thao tác kèm khoá bí mật của chủ nhà. */
 var API = 'https://script.google.com/macros/s/AKfycbxlyugzghvFzZNkScF2WmAJDVKNSbyo2CA06NLzREdQJ3chM_xY87QUMlzLMkPrdPNU/exec';
 /* Phiên bản trang: đổi mỗi lần sửa trang. Tab mở lâu (vd trên điện thoại) tự dò bản trên GitHub, khác thì hiện nút tải lại. */
-var BAN_TRANG = '2026-12-28c';
+var BAN_TRANG = '2026-12-28d';
 /* Khoá nằm sau dấu # của link (không gửi lên máy chủ GitHub), lưu lại trên máy rồi xoá khỏi thanh địa chỉ. */
 var KHO_KHOA = 'monacaQuanLyKhoa', KHO_DL = 'monacaQuanLyDL';
 function layKhoa(s) { var m = String(s || '').match(/(?:khoa=)?([0-9a-f]{32,})/i); return m ? m[1].toLowerCase() : ''; }
@@ -391,7 +392,7 @@ var KHOA = (function () {
 })();
 function quenKhoa() {
   KHOA = '';
-  try { localStorage.removeItem(KHO_KHOA); localStorage.removeItem(KHO_DL); } catch (e) {}
+  try { localStorage.removeItem(KHO_KHOA); localStorage.removeItem(KHO_DL); localStorage.removeItem('monacaQuanLySo'); } catch (e) {}
 }
 
 var DL = null, KHOI = {}, VIEC = { tu: 0, so: 7 }, CHON = 'tat', THANG = 0, NGAY_MO = null;
@@ -562,15 +563,34 @@ function veThanh(thanh, doan, laQua, doc) {
 }
 
 /* ------------------------------ Vẽ ------------------------------ */
+/* Mục trên cùng. "📈 Tăng trưởng" (chủ nhà, 28/12/2026: không tìm thấy báo cáo) là lối tắt vào Doanh thu → Tăng trưởng;
+   "🧾 Chi phí" là trang chi phí + lãi / lỗ (so.js). */
+var MUC_CHUNG = ['hop', 'tat', 'tien', 'tt', 'chi'];
+function cheSo() { return CHON === 'tien' || CHON === 'chi'; }
+function mucDangChon(m) {
+  if (m === 'tt') return CHON === 'tien' && DT.che === 'tt';
+  if (m === 'tien') return CHON === 'tien' && DT.che !== 'tt';
+  return CHON === m;
+}
 function veChonPhong() {
   var box = byId('chonPhong');
   box.textContent = '';
-  [['hop', '📋 Tổng hợp'], ['tat', 'Tất cả phòng']].concat(DL.phong.map(function (p) { return [p, tenGon(p)]; }), [['tien', '💰 Doanh thu']]).forEach(function (x) {
-    var chung = x[0] === 'tat' || x[0] === 'hop' || x[0] === 'tien';
-    var b = nut(x[1], (chung ? 'tat ' : '') + (CHON === x[0] ? 'on' : ''), function () { CHON = x[0]; ganLinkMuc(true); veChonPhong(); ve(); });
+  [['hop', '📋 Tổng hợp'], ['tat', 'Tất cả phòng']].concat(DL.phong.map(function (p) { return [p, tenGon(p)]; }),
+    [['tien', '💰 Doanh thu'], ['tt', '📈 Tăng trưởng'], ['chi', '🧾 Chi phí']]).forEach(function (x) {
+    var chung = MUC_CHUNG.indexOf(x[0]) >= 0;
+    var b = nut(x[1], (chung ? 'tat ' : '') + (mucDangChon(x[0]) ? 'on' : ''), function () {
+      if (x[0] === 'tt') { CHON = 'tien'; DT.che = 'tt'; }
+      else { CHON = x[0]; if (x[0] === 'tien' && DT.che === 'tt') DT.che = 'o'; }
+      ganLinkMuc(true); veChonPhong(); ve();
+    });
     if (!chung) datMau(b, x[0]);
     box.appendChild(b);
   });
+  var on = box.querySelector('.on');   // điện thoại (thanh cuộn ngang): đưa mục đang chọn vào tầm nhìn
+  if (on && box.scrollWidth > box.clientWidth) {
+    var r = on.getBoundingClientRect(), k = box.getBoundingClientRect();
+    if (r.right > k.right || r.left < k.left) box.scrollLeft += r.left - k.left - 8;
+  }
 }
 
 function tatCa() { return CHON === 'tat' || CHON === 'hop'; }
@@ -579,8 +599,8 @@ function tatCa() { return CHON === 'tat' || CHON === 'hop'; }
    (vd #xem=101); Doanh thu thêm &che=tien (dòng tiền) hoặc &che=tt (tăng trưởng). Bấm mục trên cùng tạo một bước lịch sử
    (nút Quay lại của trình duyệt về mục trước); đổi khác chỉ cập nhật link. Khoá quản lý (#khoa=…) vẫn xoá khỏi link như cũ. */
 function linkMuc() {
-  var xem = CHON === 'hop' || CHON === 'tat' || CHON === 'tien' ? CHON : soPhong(CHON);
-  return '#xem=' + encodeURIComponent(xem) + (CHON === 'tien' && typeof DT !== 'undefined' && DT.che && DT.che !== 'o' ? '&che=' + DT.che : '');
+  var xem = CHON === 'tien' && DT.che === 'tt' ? 'tt' : MUC_CHUNG.indexOf(CHON) >= 0 ? CHON : soPhong(CHON);
+  return '#xem=' + encodeURIComponent(xem) + (xem === 'tien' && DT.che === 'tien' ? '&che=tien' : '');
 }
 function ganLinkMuc(buocMoi) {
   var h = linkMuc();
@@ -591,12 +611,13 @@ function apDungLink() {
   var m = /[#&]xem=([^&]+)/.exec(location.hash);
   if (!m || !DL) return;
   var xem = decodeURIComponent(m[1]);
-  if (xem === 'hop' || xem === 'tat' || xem === 'tien') CHON = xem;
+  if (xem === 'tt') { CHON = 'tien'; DT.che = 'tt'; return; }
+  if (MUC_CHUNG.indexOf(xem) >= 0) CHON = xem;
   else {
     var p = DL.phong.filter(function (x) { return soPhong(x) === xem; })[0];
     if (p) CHON = p;
   }
-  if (CHON === 'tien' && typeof DT !== 'undefined') {
+  if (CHON === 'tien') {
     var c = /[#&]che=(o|tien|tt)(?:&|$)/.exec(location.hash);
     DT.che = c ? c[1] : 'o';
   }
@@ -709,13 +730,17 @@ function xemChoLark() {
 function ve() {
   ganLinkMuc(false);
   veCanhBaoLark();
-  var cheTien = CHON === 'tien';
+  var cheTien = cheSo();
   byId('manChinh').classList.toggle('cheDoTien', cheTien);
   if (cheTien) {
     byId('viecNgay').hidden = true;
     byId('demTrong').hidden = true;
     byId('traDem').hidden = true;
-    veDoanhThu(byId('lich'));
+    [].forEach.call(byId('chonPhong').children, function (b, i) {   // Doanh thu ↔ Tăng trưởng đổi trong trang: sáng đúng mục trên cùng
+      var m = ['tien', 'tt', 'chi'][i - (byId('chonPhong').children.length - 3)];
+      if (m) b.classList.toggle('on', mucDangChon(m));
+    });
+    if (CHON === 'chi') veChiPhi(byId('lich')); else veDoanhThu(byId('lich'));
     return;
   }
   var d = new Date(THANG * 60000);
@@ -780,7 +805,7 @@ function gomDem(ds) {   // [đêm…] → [[đêm đầu, đêm cuối], …] c�
 function veTraDem() {
   var box = byId('traDem');
   box.textContent = '';
-  box.hidden = !TRA_DEM.mo || CHON === 'tien';
+  box.hidden = !TRA_DEM.mo || cheSo();
   if (box.hidden) return;
   var hn = homNay();
   if (!TRA_DEM.tu) { TRA_DEM.tu = iso(hn); TRA_DEM.den = iso(hn + 6 * 1440); }
@@ -2365,7 +2390,7 @@ function napDL(dl) {
   DL = dl;
   byId('linkSheet').href = DL.linkSheet;
   apDungLink();
-  if (!tatCa() && CHON !== 'tien' && DL.phong.indexOf(CHON) < 0) CHON = 'tat';
+  if (!tatCa() && !cheSo() && DL.phong.indexOf(CHON) < 0) CHON = 'tat';
   luuDem();
 }
 var DANG_TAI = false;
@@ -2384,7 +2409,7 @@ function taiLai(baoXong, sauDo) {
     if (lanDau || (THANG === thangCu && dauThang(homNay()) !== thangCu)) THANG = dauThang(homNay());
     veChonPhong();
     veLai();
-    if (SO_DL) taiSo(true).then(function () { if (CHON === 'tien') ve(); }, function () {});
+    if (SO_DL) taiSo(true).then(function () { if (cheSo()) ve(); }, function () {});
     if (baoXong) bao('Đã tải lịch mới nhất.');
   }, function (e) {
     if (!KHOA) return;
@@ -2428,7 +2453,7 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !b
 byId('nutBooking').addEventListener('click', function () {
   if (!DL) return;
   NGAY_MO = null;
-  moBooking({ phong: tatCa() || CHON === 'tien' ? '' : CHON });
+  moBooking({ phong: tatCa() || cheSo() ? '' : CHON });
 });
 /* Quay lại trang (vd từ app khác trên điện thoại) thì tải lại cho chắc — trừ khi chỉ rời đi chốc lát (chọn / chụp ảnh giấy tờ,
    chứng từ): khi đó tải lại cả lịch lẫn sổ chỉ làm chậm việc tải ảnh. */
@@ -2533,6 +2558,7 @@ byId('oKhoa').addEventListener('keydown', function (e) { if (e.key === 'Enter') 
 
 if (!KHOA) hienManKhoa('');
 else {
+  napSoDem();   // sổ lưu trên máy: Doanh thu / Chi phí hiện ngay, bản mới tải cùng lúc với lịch (bên dưới)
   try {
     var dem = JSON.parse(localStorage.getItem(KHO_DL) || 'null');
     if (dem && dem.dong) {
@@ -2541,6 +2567,7 @@ else {
     }
   } catch (e) {}
   taiLai(false);
+  taiSo(true).then(function () { if (DL && cheSo()) ve(); }, function () {});
 }
 </script>
 </body>
