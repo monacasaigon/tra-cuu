@@ -37,8 +37,11 @@
     font-size: 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
   .nutNho:disabled { opacity: .55; cursor: default; }
   .khung { max-width: 1100px; margin: 0 auto; padding: 12px 14px; }
-  .chonPhong { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-  @media (min-width: 700px) { .chonPhong { flex-wrap: wrap; overflow-x: visible; } }   /* máy tính: thấy đủ mục, không cuộn ngang */
+  /* Thanh mục: hàng cụm (Tổng hợp · Phòng · Tài chính) + hàng mục con của cụm đang mở. */
+  .hangMuc, .hangCon { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+  @media (min-width: 700px) { .hangMuc, .hangCon { flex-wrap: wrap; overflow-x: visible; } }   /* máy tính: thấy đủ mục, không cuộn ngang */
+  .hangCon { margin-top: 6px; padding: 8px; background: var(--the); border: 1px solid var(--vach); border-radius: 10px; }
+  .hangCon button { padding: 5px 12px; font-size: 14px; }
   .chonPhong button { border: 2px solid var(--mp); background: var(--the); color: var(--mp); border-radius: 8px; padding: 7px 14px;
     white-space: nowrap; font-weight: 700; }
   .chonPhong button.on { background: var(--mp); color: #fff; }
@@ -372,12 +375,12 @@
 </div>
 <div class="toast" id="toast" hidden></div>
 
-<script src="so.js?v=2026-12-28d"></script>
+<script src="so.js?v=2026-12-28e"></script>
 <script>
 /* API: web app Apps Script (Execute as me, Anyone), hàm doPost. Mọi thao tác kèm khoá bí mật của chủ nhà. */
 var API = 'https://script.google.com/macros/s/AKfycbxlyugzghvFzZNkScF2WmAJDVKNSbyo2CA06NLzREdQJ3chM_xY87QUMlzLMkPrdPNU/exec';
 /* Phiên bản trang: đổi mỗi lần sửa trang. Tab mở lâu (vd trên điện thoại) tự dò bản trên GitHub, khác thì hiện nút tải lại. */
-var BAN_TRANG = '2026-12-28d';
+var BAN_TRANG = '2026-12-28e';
 /* Khoá nằm sau dấu # của link (không gửi lên máy chủ GitHub), lưu lại trên máy rồi xoá khỏi thanh địa chỉ. */
 var KHO_KHOA = 'monacaQuanLyKhoa', KHO_DL = 'monacaQuanLyDL';
 function layKhoa(s) { var m = String(s || '').match(/(?:khoa=)?([0-9a-f]{32,})/i); return m ? m[1].toLowerCase() : ''; }
@@ -563,8 +566,9 @@ function veThanh(thanh, doan, laQua, doc) {
 }
 
 /* ------------------------------ Vẽ ------------------------------ */
-/* Mục trên cùng. "📈 Tăng trưởng" (chủ nhà, 28/12/2026: không tìm thấy báo cáo) là lối tắt vào Doanh thu → Tăng trưởng;
-   "🧾 Chi phí" là trang chi phí + lãi / lỗ (so.js). */
+/* Thanh mục (chủ nhà, 28/12/2026: gọn lại, gom từng phòng vào một cụm): hàng trên 3 cụm 📋 Tổng hợp · 🛏 Phòng · 💰 Tài chính;
+   cụm Phòng / Tài chính có hàng mục con bên dưới (Tất cả phòng + từng phòng; Doanh thu · Tăng trưởng · Chi phí). Bấm cụm mở
+   lại mục con xem gần nhất của cụm đó. "📈 Tăng trưởng" là Doanh thu → Tăng trưởng; "🧾 Chi phí" là chi phí + lãi / lỗ (so.js). */
 var MUC_CHUNG = ['hop', 'tat', 'tien', 'tt', 'chi'];
 function cheSo() { return CHON === 'tien' || CHON === 'chi'; }
 function mucDangChon(m) {
@@ -572,24 +576,41 @@ function mucDangChon(m) {
   if (m === 'tien') return CHON === 'tien' && DT.che !== 'tt';
   return CHON === m;
 }
+var NHO_MUC = { phong: 'tat', tc: 'tien' };   // mục con xem gần nhất của từng cụm
+function nhomCua() { return CHON === 'hop' ? 'hop' : cheSo() ? 'tc' : 'phong'; }
+function mucHienTai() { return CHON === 'tien' && DT.che === 'tt' ? 'tt' : CHON; }
+function nhoMuc() { var n = nhomCua(); if (n !== 'hop') NHO_MUC[n] = mucHienTai(); }
+function chonMuc(m) {
+  if (m === 'tt') { CHON = 'tien'; DT.che = 'tt'; }
+  else { CHON = m; if (m === 'tien' && DT.che === 'tt') DT.che = 'o'; }
+  ganLinkMuc(true); veChonPhong(); ve();
+}
 function veChonPhong() {
-  var box = byId('chonPhong');
+  var box = byId('chonPhong'), nhom = nhomCua();
+  nhoMuc();
   box.textContent = '';
-  [['hop', '📋 Tổng hợp'], ['tat', 'Tất cả phòng']].concat(DL.phong.map(function (p) { return [p, tenGon(p)]; }),
-    [['tien', '💰 Doanh thu'], ['tt', '📈 Tăng trưởng'], ['chi', '🧾 Chi phí']]).forEach(function (x) {
-    var chung = MUC_CHUNG.indexOf(x[0]) >= 0;
-    var b = nut(x[1], (chung ? 'tat ' : '') + (mucDangChon(x[0]) ? 'on' : ''), function () {
-      if (x[0] === 'tt') { CHON = 'tien'; DT.che = 'tt'; }
-      else { CHON = x[0]; if (x[0] === 'tien' && DT.che === 'tt') DT.che = 'o'; }
-      ganLinkMuc(true); veChonPhong(); ve();
-    });
-    if (!chung) datMau(b, x[0]);
-    box.appendChild(b);
+  var tren = el('div', 'hangMuc');
+  [['hop', '📋 Tổng hợp'], ['phong', '🛏 Phòng'], ['tc', '💰 Tài chính']].forEach(function (x) {
+    tren.appendChild(nut(x[1], 'tat' + (nhom === x[0] ? ' on' : ''), function () {
+      if (x[0] !== nhom) chonMuc(x[0] === 'hop' ? 'hop' : NHO_MUC[x[0]]);
+    }));
   });
-  var on = box.querySelector('.on');   // điện thoại (thanh cuộn ngang): đưa mục đang chọn vào tầm nhìn
-  if (on && box.scrollWidth > box.clientWidth) {
-    var r = on.getBoundingClientRect(), k = box.getBoundingClientRect();
-    if (r.right > k.right || r.left < k.left) box.scrollLeft += r.left - k.left - 8;
+  box.appendChild(tren);
+  if (nhom === 'hop') return;
+  var duoi = el('div', 'hangCon');
+  (nhom === 'phong' ? [['tat', 'Tất cả phòng']].concat(DL.phong.map(function (p) { return [p, tenGon(p)]; }))
+    : [['tien', '💰 Doanh thu'], ['tt', '📈 Tăng trưởng'], ['chi', '🧾 Chi phí']]).forEach(function (x) {
+    var phong = MUC_CHUNG.indexOf(x[0]) < 0;
+    var b = nut(x[1], (phong ? '' : 'tat ') + (mucDangChon(x[0]) ? 'on' : ''), function () { if (!mucDangChon(x[0])) chonMuc(x[0]); });
+    b.dataset.muc = x[0];
+    if (phong) datMau(b, x[0]);
+    duoi.appendChild(b);
+  });
+  box.appendChild(duoi);
+  var on = duoi.querySelector('.on');   // điện thoại (hàng mục con cuộn ngang): đưa mục đang chọn vào tầm nhìn
+  if (on && duoi.scrollWidth > duoi.clientWidth) {
+    var r = on.getBoundingClientRect(), k = duoi.getBoundingClientRect();
+    if (r.right > k.right || r.left < k.left) duoi.scrollLeft += r.left - k.left - 8;
   }
 }
 
@@ -736,9 +757,9 @@ function ve() {
     byId('viecNgay').hidden = true;
     byId('demTrong').hidden = true;
     byId('traDem').hidden = true;
-    [].forEach.call(byId('chonPhong').children, function (b, i) {   // Doanh thu ↔ Tăng trưởng đổi trong trang: sáng đúng mục trên cùng
-      var m = ['tien', 'tt', 'chi'][i - (byId('chonPhong').children.length - 3)];
-      if (m) b.classList.toggle('on', mucDangChon(m));
+    nhoMuc();
+    [].forEach.call(byId('chonPhong').querySelectorAll('.hangCon button'), function (b) {   // Doanh thu ↔ Tăng trưởng đổi trong trang: sáng đúng mục con
+      b.classList.toggle('on', mucDangChon(b.dataset.muc));
     });
     if (CHON === 'chi') veChiPhi(byId('lich')); else veDoanhThu(byId('lich'));
     return;
