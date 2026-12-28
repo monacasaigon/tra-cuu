@@ -353,12 +353,12 @@
 </div>
 <div class="toast" id="toast" hidden></div>
 
-<script src="so.js?v=2026-12-27a"></script>
+<script src="so.js?v=2026-12-28b"></script>
 <script>
 /* API: web app Apps Script (Execute as me, Anyone), hàm doPost. Mọi thao tác kèm khoá bí mật của chủ nhà. */
 var API = 'https://script.google.com/macros/s/AKfycbxlyugzghvFzZNkScF2WmAJDVKNSbyo2CA06NLzREdQJ3chM_xY87QUMlzLMkPrdPNU/exec';
 /* Phiên bản trang: đổi mỗi lần sửa trang. Tab mở lâu (vd trên điện thoại) tự dò bản trên GitHub, khác thì hiện nút tải lại. */
-var BAN_TRANG = '2026-12-28a';
+var BAN_TRANG = '2026-12-28b';
 /* Khoá nằm sau dấu # của link (không gửi lên máy chủ GitHub), lưu lại trên máy rồi xoá khỏi thanh địa chỉ. */
 var KHO_KHOA = 'monacaQuanLyKhoa', KHO_DL = 'monacaQuanLyDL';
 function layKhoa(s) { var m = String(s || '').match(/(?:khoa=)?([0-9a-f]{32,})/i); return m ? m[1].toLowerCase() : ''; }
@@ -572,11 +572,14 @@ function veCanhBaoLark() {
   khung.textContent = '';
   khung.hidden = !c || !(c.so || c.xoa || c.ct);
   if (khung.hidden) return;
-  var tom = [], ct = c.ct;
-  if (c.so) tom.push(c.so + ' booking chưa ghi sang Lark');
+  var tom = [], ct = c.ct, gom = c.gom, loiSo = c.so && c.loi && !c.xoa || c.so && !gom;
+  /* Gom đợt (chủ nhà, 28/12/2026): lưu trên web không gửi Lark ngay, máy chủ gom vài ngày gửi một lần vào ban đêm. */
+  var dotToi = gom ? (gom.het ? 'khi Lark có lượt lại (đầu tháng sau)' : gom.dang ? 'đang gửi' :
+    'đợt tới khoảng ' + new Date(gom.tiep + 7 * 3600000).getUTCHours() + 'h ' + ngayNgan(Math.floor((gom.tiep + 7 * 3600000) / 60000))) : '';
+  if (c.so) tom.push(c.so + (loiSo ? ' booking chưa ghi sang Lark' : ' booking chờ gửi Lark' + (dotToi ? ' (' + dotToi + ')' : '')));
   if (c.xoa) tom.push(c.xoa + ' dòng chờ xoá');
   if (ct) tom.push(ct.xong ? 'đã đọc xong chứng từ' : 'đọc chứng từ ' + ((ct.tong || 0) - (ct.con == null ? ct.tong || 0 : ct.con)) + '/' + (ct.tong || 0));
-  var det = el('details'), sum = el('summary', null, (c.so || c.xoa ? '⚠ ' : '📷 ') + 'Việc chờ bên Lark ');
+  var det = el('details'), sum = el('summary', null, (c.loi ? '⚠ ' : c.so || c.xoa ? '⏳ ' : '📷 ') + 'Việc chờ bên Lark ');
   sum.appendChild(el('span', null, '· ' + tom.join(' · ') + (MO_LARK ? '' : ' (bấm để xem)')));
   det.appendChild(sum);
   det.open = MO_LARK;
@@ -588,7 +591,9 @@ function veCanhBaoLark() {
   det.appendChild(hop);
   khung.appendChild(det);
   if (c.so) {
-    hop.appendChild(el('b', null, '⚠ ' + c.so + ' booking chưa ghi được doanh thu sang Lark'));
+    hop.appendChild(el('b', null, loiSo ? '⚠ ' + c.so + ' booking chưa ghi được doanh thu sang Lark' : '⏳ ' + c.so + ' booking chờ gửi sang Lark'));
+    if (gom) hop.appendChild(el('div', 'nhoNhe', 'Lưu / sửa trên web không gửi Lark ngay (cho nhanh và đỡ lượt API): web gom lại, ' +
+      gom.ngay + ' ngày gửi một lần vào ban đêm' + (dotToi ? ' — ' + dotToi : '') + '. Cần lên Lark ngay thì bấm nút bên dưới.'));
     var ul = el('ul');
     c.ma.slice(0, 8).forEach(function (m) { ul.appendChild(el('li', null, tenBookingLark(m))); });
     if (c.ma.length > 8) ul.appendChild(el('li', null, '… và ' + (c.ma.length - 8) + ' booking khác'));
@@ -604,7 +609,7 @@ function veCanhBaoLark() {
   if (c.loi) hop.appendChild(el('div', 'nhoNhe', c.loi));
   if (c.ct) veChungTuLark(hop, c.ct, c.loi);
   if (!c.so && !c.xoa) return;
-  var nhan = c.so ? '↻ Gửi lại sang Lark ngay' : '↻ Thử xoá bên Lark ngay';
+  var nhan = c.so ? (loiSo ? '↻ Gửi lại sang Lark ngay' : '↻ Gửi sang Lark ngay') : '↻ Thử xoá bên Lark ngay';
   var b = nut(nhan, 'nutNho', function () {
     b.disabled = true;
     b.textContent = '⏳ Đang gửi…';
@@ -650,6 +655,7 @@ var HEN_CHO_LARK = 0;
 function xemChoLark() {
   clearTimeout(HEN_CHO_LARK);
   HEN_CHO_LARK = setTimeout(function () {
+    if (HANG.length) { xemChoLark(); return; }   // đang lưu: hỏi sau khi hàng lưu xong, không chen thêm lượt gọi máy chủ
     goiApi({ hanh: 'larkCho' }).then(function (kq) { if (!DL) return; DL.larkCho = kq.cho || null; luuDem(); veCanhBaoLark(); }, function () {});
   }, 1500);
 }

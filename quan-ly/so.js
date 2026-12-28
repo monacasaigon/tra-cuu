@@ -84,6 +84,11 @@ var TT_LOC = [['chua', 'Chưa nhận tiền'], ['con', 'Còn phải thu'], ['du'
     '.bangDt th, .bangDt td { padding: 7px 8px; border-bottom: 1px solid #E5E7EB; text-align: left; white-space: nowrap; }' +
     '.bangDt th { background: #F9FAFB; font-size: 12px; color: var(--phu); }' +
     '.bangDt .so { text-align: right; font-variant-numeric: tabular-nums; }' +
+    '.bangDt .tang { color: #047857; } .bangDt .giam { color: #B91C1C; } .tomTatDt small.tang { color: #047857; } .tomTatDt small.giam { color: #B91C1C; }' +
+    '.bangDt .thanhBc { display: block; height: 4px; border-radius: 2px; background: #790013; opacity: .55; margin-top: 3px; min-width: 2px; }' +
+    '.bangDt .thanhBc.lap { background: #2563EB; }' +
+    '.bangDt tr.chonBc td { background: #FEF3C7; } .bangDt tbody tr.coBam { cursor: pointer; } .bangDt tr.tongBc td { font-weight: 800; background: #F9FAFB; }' +
+    '.ghiBc { font-size: 12.5px; color: var(--phu); margin: 8px 2px; line-height: 1.5; } .dt h3.bc, h3.bc { margin: 14px 2px 6px; font-size: 16px; }' +
     '.bangDt tr.nhom td { background: #F3F4F6; font-weight: 800; }' +
     '.bangDt tr.tong td { font-weight: 800; border-top: 2px solid var(--dau); }' +
     '.bangDt tr.bk { cursor: pointer; } .bangDt tr.bk:hover td { background: #F9FAFB; }' +
@@ -1615,10 +1620,11 @@ function veDoanhThu(box) {
   dt.appendChild(h1);
   var h2 = el('div', 'hangDt');
   h2.appendChild(el('b', null, 'Tính theo'));
-  [['o', 'Ngày ở (doanh thu)'], ['tien', 'Ngày nhận tiền (dòng tiền)']].forEach(function (c) {
+  [['o', 'Ngày ở (doanh thu)'], ['tien', 'Ngày nhận tiền (dòng tiền)'], ['tt', '📈 Tăng trưởng']].forEach(function (c) {
     h2.appendChild(nut(c[1], 'chip' + (DT.che === c[0] ? ' on' : ''), function () { DT.che = c[0]; ve(); }));
   });
   dt.appendChild(h2);
+  if (DT.che === 'tt') { h1.hidden = true; box.appendChild(dt); veTangTruong(box, dt); return; }
   var h3 = el('div', 'hangDt');
   h3.appendChild(el('b', null, 'View'));
   VIEW_SAN.concat((cd.view || []).map(function (v, i) { return { id: 'luu' + i, ten: '★ ' + v.ten, loc: v.loc || {}, luu: i }; })).forEach(function (v) {
@@ -1789,6 +1795,216 @@ function veDoanhThu(box) {
     : 'Bấm một dòng để mở hồ sơ booking. Dòng chữ nghiêng màu xanh là tiền sắp nhận: "đang về" = sàn đã chi, chờ tiền về tài khoản; ' +
       '"dự kiến" = Agoda ~' + AGODA_SAU_RA + ' ngày sau check-out, Airbnb ' + AIRBNB_SAU_VAO + ' ngày sau check-in, khách trực tiếp trả phần còn lại (sau cọc) lúc check-in; ' +
       '"trễ" = đã qua ngày dự kiến mà chưa ghi nhận, xếp vào hôm nay. Ghi khoản thu thì dòng dự kiến tự mất. Dòng nhập từ Lark lấy ngày check-in làm ngày nhận tiền.'));
+}
+
+/* Báo cáo tăng trưởng (chủ nhà, 28/12/2026): doanh thu và tỷ lệ lấp đầy theo tháng / quý, tổng thể và từng phòng, so với kỳ trước
+   và cùng kỳ năm trước.
+   - Doanh thu = gross theo ngày nhận phòng, như chế độ "Ngày ở" (booking huỷ = tiền giữ lại, theo ngày huỷ).
+   - Đêm bán: mỗi đêm của booking (trừ booking huỷ / doanh thu 0) tính vào kỳ của đêm đó. Booking nhập từ Lark chỉ có ngày nhận phòng:
+     số đêm ước = tiền phòng / giá đêm trung bình của phòng (dưới ~0,6 đêm coi là combo giờ, không tính đêm).
+   - Lấp đầy = đêm bán / đêm có thể bán; mỗi phòng tính từ tháng có booking đầu tiên. Giá TB/đêm = doanh thu / số đêm của các booking
+     nhận phòng trong kỳ. RevPAR = doanh thu / đêm có thể bán. */
+var BC = { ky: 'thang', so: 12, pham: 'tong', nguon: [], chon: '' };
+function kyBc(d) {
+  d = String(d).slice(0, 10);
+  return BC.ky === 'quy' ? d.slice(0, 4) + '-Q' + (Math.floor((+d.slice(5, 7) - 1) / 3) + 1) : d.slice(0, 7);
+}
+function dauKyBc(k) {
+  if (/Q/.test(k)) return k.slice(0, 4) + '-' + ('0' + ((+k.slice(6) - 1) * 3 + 1)).slice(-2) + '-01';
+  return k + '-01';
+}
+function luiKyBc(k, n) {
+  var m = phut(dauKyBc(k)), b = BC.ky === 'quy' ? 3 : 1;
+  return kyBc(iso(themThang(m, n * b)));
+}
+function tenKyBc(k) {
+  return /Q/.test(k) ? 'Quý ' + k.slice(6) + '/' + k.slice(0, 4) : 'T' + Number(k.slice(5, 7)) + '/' + k.slice(0, 4);
+}
+function tinhTangTruong() {
+  var phong = DL.phong.slice(), gia = {}, dau = {}, uoc = 0, daBan = {};
+  /* giá đêm trung bình từng phòng (booking có đủ ngày vào / ra), để ước số đêm cho dòng Lark */
+  SO_DL.so.forEach(function (s) {
+    var x = tinhSo(s);
+    if (x.huy || !(x.gross > 0) || !s.ra) return;
+    var n = Math.round((phut(String(s.ra).slice(0, 10)) - phut(String(s.vao).slice(0, 10))) / 1440);
+    if (n < 1 || n > 14) return;
+    var g = gia[s.phong] || (gia[s.phong] = { t: 0, n: 0 }), t = gia[''] || (gia[''] = { t: 0, n: 0 });
+    g.t += x.gross; g.n += n; t.t += x.gross; t.n += n;
+  });
+  function giaDem(p) { var g = gia[p] && gia[p].n >= 5 ? gia[p] : gia['']; return g && g.n ? g.t / g.n : 600000; }
+  var A = {};
+  function o(k, p) {
+    var a = A[k] || (A[k] = {});
+    return a[p] || (a[p] = { dt: 0, dtO: 0, ban: 0, co: 0, demBk: 0, bk: 0, uoc: 0 });
+  }
+  SO_DL.so.forEach(function (s) {
+    var x = tinhSo(s), vao = String(s.vao).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(vao)) return;
+    if (!x.huy && x.gross > 0 && s.phong && (!dau[s.phong] || vao < dau[s.phong])) dau[s.phong] = vao;
+    if (BC.nguon.length && BC.nguon.indexOf(nhomNguon(s.nguon)) < 0) return;
+    if (x.huy && x.daNhan <= 0) return;
+    var ngay = x.huy ? String(s.ngayHuy || s.vao).slice(0, 10) : vao, k = kyBc(ngay), p = s.phong || '';
+    var cho = p ? [p, ''] : [''];   // tổng thể luôn cộng; phòng chỉ khi biết phòng
+    cho.forEach(function (q) { o(k, q).dt += x.gross; });
+    if (x.huy || !(x.gross > 0)) return;
+    var n, laUoc = !s.ra;
+    if (s.ra) n = Math.round((phut(String(s.ra).slice(0, 10)) - phut(vao)) / 1440);
+    else n = Math.floor(x.gross / giaDem(p) + 0.4);
+    if (laUoc) uoc++;
+    n = Math.max(0, Math.min(n, 400));
+    cho.forEach(function (q) { var a = o(k, q); a.dtO += x.gross; a.demBk += n; a.bk++; if (laUoc) a.uoc++; });
+    if (!p) return;
+    for (var i = 0, m = phut(vao); i < n; i++, m += 1440) {
+      var dem = iso(m), kd = kyBc(dem);
+      if (daBan[p + dem]) continue;   // hai booking trùng một đêm (dòng Lark ước + dòng sàn, đổi phòng…): đêm chỉ bán một lần
+      daBan[p + dem] = 1;
+      o(kd, p).ban++; o(kd, '').ban++;
+    }
+  });
+  /* các kỳ hiển thị: tới kỳ hiện tại; "Tất cả" = từ kỳ có booking đầu tiên */
+  var nay = kyBc(homNayIso()), dauNhat = Object.keys(dau).map(function (p) { return dau[p]; }).sort()[0] || homNayIso();
+  var ky = [nay];
+  while (ky.length < (BC.so || 999) && ky[ky.length - 1] > kyBc(dauNhat)) ky.push(luiKyBc(ky[ky.length - 1], -1));
+  /* đêm có thể bán (tính cả kỳ trước của kỳ cũ nhất và cùng kỳ năm trước, để so sánh) */
+  var canCo = {};
+  ky.forEach(function (k) { canCo[k] = 1; canCo[luiKyBc(k, -1)] = 1; canCo[luiKyBc(k, BC.ky === 'quy' ? -4 : -12)] = 1; });
+  Object.keys(canCo).forEach(function (k) {
+    var tu = phut(dauKyBc(k)), den = phut(dauKyBc(luiKyBc(k, 1)));
+    phong.forEach(function (p) {
+      if (!dau[p]) return;
+      var batDau = phut(dau[p].slice(0, 8) + '01'), c = 0;
+      for (var m = Math.max(tu, batDau); m < den; m += 1440) c++;
+      o(k, p).co += c; o(k, '').co += c;
+    });
+  });
+  return { A: A, ky: ky, nay: nay, phong: phong, uoc: uoc, o: o };
+}
+function gonTr(v) {   // tiền gọn cho bảng báo cáo: 85,4tr · 702k
+  v = Math.round(v || 0);
+  var a = Math.abs(v);
+  return a >= 1e6 ? (v / 1e6).toFixed(a >= 1e8 ? 0 : 1).replace('.', ',') + 'tr' : Math.round(v / 1000) + 'k';
+}
+function veTangTruong(box, dt) {
+  var h = el('div', 'hangDt');
+  h.appendChild(el('b', null, 'Kỳ'));
+  [['thang', 'Theo tháng'], ['quy', 'Theo quý']].forEach(function (c) {
+    h.appendChild(nut(c[1], 'chip' + (BC.ky === c[0] ? ' on' : ''), function () { BC.ky = c[0]; BC.chon = ''; ve(); }));
+  });
+  [[BC.ky === 'quy' ? 4 : 6, ''], [BC.ky === 'quy' ? 8 : 12, ''], [0, 'Tất cả']].forEach(function (c) {
+    var ten = c[1] || c[0] + (BC.ky === 'quy' ? ' quý' : ' tháng');
+    h.appendChild(nut(ten, 'chip' + ((BC.so || 0) === c[0] ? ' on' : ''), function () { BC.so = c[0]; ve(); }));
+  });
+  dt.appendChild(h);
+  var hP = el('div', 'hangDt');
+  hP.appendChild(el('b', null, 'Xem'));
+  [['tong', 'Tổng thể']].concat(DL.phong.map(function (p) { return [p, tenGon(p)]; })).forEach(function (c) {
+    hP.appendChild(nut(c[1], 'chip' + (BC.pham === c[0] ? ' on' : ''), function () { BC.pham = c[0]; ve(); }));
+  });
+  dt.appendChild(hP);
+  var hN = el('div', 'hangDt');
+  hN.appendChild(el('b', null, 'Nguồn'));
+  hN.appendChild(nut('Tất cả', 'chip' + (!BC.nguon.length ? ' on' : ''), function () { BC.nguon = []; ve(); }));
+  NHOM_NGUON.forEach(function (n) {
+    var on = BC.nguon.indexOf(n) >= 0;
+    hN.appendChild(nut(n, 'chip' + (on ? ' on' : ''), function () {
+      BC.nguon = on ? BC.nguon.filter(function (x) { return x !== n; }) : BC.nguon.concat([n]);
+      ve();
+    }));
+  });
+  dt.appendChild(hN);
+
+  var T = tinhTangTruong(), q = BC.pham === 'tong' ? '' : BC.pham, namTruoc = BC.ky === 'quy' ? -4 : -12;
+  if (!BC.chon || T.ky.indexOf(BC.chon) < 0) BC.chon = T.nay;
+  function lay(k, p) { return (T.A[k] && T.A[k][p]) || { dt: 0, dtO: 0, ban: 0, co: 0, demBk: 0, bk: 0, uoc: 0 }; }
+  function lap(a) { return a.co ? a.ban / a.co : null; }
+  function adr(a) { return a.demBk ? a.dtO / a.demBk : null; }
+  function phanTram(v) { return v == null ? '—' : Math.round(v * 100) + '%'; }
+  function soSanh(moi, cu, laDiem) {
+    var td = el('td', 'so');
+    if (moi == null || cu == null || (!laDiem && !(cu > 0))) { td.textContent = '—'; return td; }
+    var d = laDiem ? (moi - cu) * 100 : (moi - cu) / cu * 100, r = Math.round(d);
+    td.textContent = (r > 0 ? '▲ +' : r < 0 ? '▼ ' : '') + r + (laDiem ? ' điểm' : '%');
+    if (r) td.className = 'so ' + (r > 0 ? 'tang' : 'giam');
+    return td;
+  }
+  function oSo(v, rong) { var td = el('td', 'so', v); if (rong != null) { var b = el('span', 'thanhBc' + (rong.lap ? ' lap' : '')); b.style.width = Math.max(2, Math.round(rong.w * 100)) + '%'; td.appendChild(b); } return td; }
+
+  /* ---- tóm tắt kỳ đang chọn */
+  var a = lay(BC.chon, q), tr0 = lay(luiKyBc(BC.chon, -1), q), tt = el('div', 'tomTatDt');
+  function the(nhan, v, moi, cu, laDiem) {
+    var d = el('div');
+    d.appendChild(el('small', null, nhan));
+    d.appendChild(el('b', null, v));
+    if (moi != null && cu != null && (laDiem || cu > 0)) {
+      var r = Math.round(laDiem ? (moi - cu) * 100 : (moi - cu) / cu * 100);
+      d.appendChild(el('small', r > 0 ? 'tang' : r < 0 ? 'giam' : null, (r > 0 ? '▲ +' : r < 0 ? '▼ ' : '± ') + r + (laDiem ? ' điểm' : '%') + ' so ' + tenKyBc(luiKyBc(BC.chon, -1))));
+    }
+    tt.appendChild(d);
+  }
+  box.appendChild(el('h3', 'bc', (q ? tenGon(q) : 'Tổng thể') + ' · ' + tenKyBc(BC.chon) + (BC.chon === T.nay ? ' (đang chạy)' : '')));
+  the('Doanh thu (gross)', tien(a.dt), a.dt, tr0.dt);
+  the('Tỷ lệ lấp đầy', phanTram(lap(a)), lap(a), lap(tr0), true);
+  the('Đêm bán / có thể bán', a.ban + ' / ' + a.co);
+  the('Giá TB / đêm', adr(a) == null ? '—' : tien(adr(a)), adr(a), adr(tr0));
+  the('RevPAR', a.co ? tien(a.dt / a.co) : '—', a.co ? a.dt / a.co : null, tr0.co ? tr0.dt / tr0.co : null);
+  the('Booking', String(a.bk), a.bk, tr0.bk);
+  box.appendChild(tt);
+
+  /* ---- theo kỳ */
+  box.appendChild(el('h3', 'bc', 'Tăng trưởng ' + (BC.ky === 'quy' ? 'theo quý' : 'theo tháng') + ' · ' + (q ? tenGon(q) : 'tổng thể')));
+  var maxDt = Math.max.apply(null, T.ky.map(function (k) { return lay(k, q).dt; }).concat([1]));
+  var bang = el('div', 'bangDt'), tb = el('table'), th = el('thead'), tr = el('tr'), body = el('tbody');
+  var coNamTruoc = T.ky.some(function (k) { return lay(luiKyBc(k, namTruoc), q).dt > 0; });   // chưa đủ 1 năm dữ liệu thì ẩn cột
+  [['Kỳ'], ['Doanh thu', 1], ['± kỳ trước', 1], ['Lấp đầy', 1], ['± kỳ trước', 1], ['Đêm bán', 1], ['Giá TB/đêm', 1], ['RevPAR', 1], ['Booking', 1]]
+    .concat(coNamTruoc ? [['DT ± cùng kỳ năm trước', 1]] : [])
+    .forEach(function (c) { tr.appendChild(el('th', c[1] ? 'so' : null, c[0])); });
+  th.appendChild(tr); tb.appendChild(th);
+  T.ky.forEach(function (k) {
+    var x = lay(k, q), tr1 = lay(luiKyBc(k, -1), q), nt = lay(luiKyBc(k, namTruoc), q), row = el('tr', 'coBam' + (k === BC.chon ? ' chonBc' : ''));
+    row.appendChild(el('td', null, tenKyBc(k) + (k === T.nay ? ' *' : '') + (x.uoc ? ' ≈' : '')));
+    row.appendChild(oSo(gonTr(x.dt), { w: x.dt / maxDt }));
+    row.appendChild(soSanh(x.dt, tr1.dt));
+    row.appendChild(oSo(phanTram(lap(x)), lap(x) == null ? null : { w: lap(x), lap: true }));
+    row.appendChild(soSanh(lap(x), lap(tr1), true));
+    row.appendChild(oSo(x.ban + (x.co ? '/' + x.co : '')));
+    row.appendChild(oSo(adr(x) == null ? '—' : gonTr(adr(x))));
+    row.appendChild(oSo(x.co ? gonTr(x.dt / x.co) : '—'));
+    row.appendChild(oSo(String(x.bk)));
+    if (coNamTruoc) row.appendChild(soSanh(x.dt, nt.dt));
+    row.addEventListener('click', function () { BC.chon = k; ve(); });
+    body.appendChild(row);
+  });
+  tb.appendChild(body); bang.appendChild(tb); box.appendChild(bang);
+
+  /* ---- so sánh các phòng trong kỳ đang chọn */
+  box.appendChild(el('h3', 'bc', 'Các phòng · ' + tenKyBc(BC.chon)));
+  var bang2 = el('div', 'bangDt'), tb2 = el('table'), th2 = el('thead'), tr2 = el('tr'), body2 = el('tbody');
+  [['Phòng'], ['Doanh thu', 1], ['± kỳ trước', 1], ['Lấp đầy', 1], ['± kỳ trước', 1], ['Tỷ trọng DT', 1], ['Đêm bán', 1], ['Giá TB/đêm', 1], ['RevPAR', 1]]
+    .forEach(function (c) { tr2.appendChild(el('th', c[1] ? 'so' : null, c[0])); });
+  th2.appendChild(tr2); tb2.appendChild(th2);
+  var tong = lay(BC.chon, '');
+  T.phong.concat(['']).forEach(function (p) {
+    var x = lay(BC.chon, p), tr1 = lay(luiKyBc(BC.chon, -1), p), row = el('tr', p ? 'coBam' + (p === q ? ' chonBc' : '') : 'tongBc');
+    row.appendChild(el('td', null, p ? tenGon(p) : 'Tổng'));
+    row.appendChild(oSo(gonTr(x.dt), p && tong.dt ? { w: x.dt / tong.dt } : null));
+    row.appendChild(soSanh(x.dt, tr1.dt));
+    row.appendChild(oSo(phanTram(lap(x)), lap(x) == null ? null : { w: lap(x), lap: true }));
+    row.appendChild(soSanh(lap(x), lap(tr1), true));
+    row.appendChild(oSo(tong.dt ? Math.round(x.dt / tong.dt * 100) + '%' : '—'));
+    row.appendChild(oSo(x.ban + (x.co ? '/' + x.co : '')));
+    row.appendChild(oSo(adr(x) == null ? '—' : gonTr(adr(x))));
+    row.appendChild(oSo(x.co ? gonTr(x.dt / x.co) : '—'));
+    if (p) row.addEventListener('click', function () { BC.pham = p; ve(); });
+    body2.appendChild(row);
+  });
+  tb2.appendChild(body2); bang2.appendChild(tb2); box.appendChild(bang2);
+
+  box.appendChild(el('p', 'ghiBc',
+    'Bấm một kỳ để xem chi tiết các phòng của kỳ đó; bấm một phòng để xem tăng trưởng riêng phòng đó. ' +
+    'Doanh thu tính theo ngày nhận phòng (như sổ "Ngày ở"). Lấp đầy = đêm đã bán / đêm có thể bán, mỗi phòng tính từ tháng có booking đầu tiên; ' +
+    'kỳ đánh dấu * đang chạy (gồm cả các đêm đã đặt tới cuối kỳ). ' +
+    (T.uoc ? 'Kỳ có ≈: có booking nhập từ Lark chỉ ghi ngày nhận phòng, số đêm được ước theo tiền phòng ÷ giá đêm trung bình của phòng. ' : '') +
+    (BC.nguon.length ? 'Đang lọc nguồn: ' + BC.nguon.join(', ') + ' (lấp đầy = đêm bán qua nguồn này / tổng đêm có thể bán).' : '')));
 }
 
 function bookingChuaVaoSo(ky) {
