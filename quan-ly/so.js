@@ -87,6 +87,7 @@ var TT_LOC = [['chua', 'Chưa nhận tiền'], ['con', 'Còn phải thu'], ['du'
     '.bangDt .tang { color: #047857; } .bangDt .giam { color: #B91C1C; } .tomTatDt small.tang { color: #047857; } .tomTatDt small.giam { color: #B91C1C; }' +
     '.bangDt .thanhBc { display: block; height: 4px; border-radius: 2px; background: #790013; opacity: .55; margin-top: 3px; min-width: 2px; }' +
     '.bangDt .thanhBc.lap { background: #2563EB; }' +
+    '.bangDt .thanhBc.nt { background: #047857; }' +
     '.bangDt tr.chonBc td { background: #FEF3C7; } .bangDt tbody tr.coBam { cursor: pointer; } .bangDt tr.tongBc td { font-weight: 800; background: #F9FAFB; }' +
     '.ghiBc { font-size: 12.5px; color: var(--phu); margin: 8px 2px; line-height: 1.5; } .dt h3.bc, h3.bc { margin: 14px 2px 6px; font-size: 16px; }' +
     '.bangDt tr.nhom td { background: #F3F4F6; font-weight: 800; }' +
@@ -1861,7 +1862,7 @@ function tinhTangTruong() {
   var A = {};
   function o(k, p) {
     var a = A[k] || (A[k] = {});
-    return a[p] || (a[p] = { dt: 0, dtO: 0, ban: 0, co: 0, demBk: 0, bk: 0, uoc: 0 });
+    return a[p] || (a[p] = { dt: 0, nt: 0, dtO: 0, ban: 0, co: 0, demBk: 0, bk: 0, uoc: 0 });
   }
   SO_DL.so.forEach(function (s) {
     var x = tinhSo(s), vao = String(s.vao).slice(0, 10);
@@ -1871,7 +1872,7 @@ function tinhTangTruong() {
     if (x.huy && x.daNhan <= 0) return;
     var ngay = x.huy ? String(s.ngayHuy || s.vao).slice(0, 10) : vao, k = kyBc(ngay), p = s.phong || '';
     var cho = p ? [p, ''] : [''];   // tổng thể luôn cộng; phòng chỉ khi biết phòng
-    cho.forEach(function (q) { o(k, q).dt += x.gross; });
+    cho.forEach(function (q) { var a = o(k, q); a.dt += x.gross; a.nt += x.net; });   // nt: thực nhận = gross − phí nền tảng − thuế (đơn OTA)
     if (x.huy || !(x.gross > 0)) return;
     var n, laUoc = !s.ra;
     if (s.ra) n = Math.round((phut(String(s.ra).slice(0, 10)) - phut(vao)) / 1440);
@@ -1941,7 +1942,7 @@ function veTangTruong(box, dt) {
 
   var T = tinhTangTruong(), q = BC.pham === 'tong' ? '' : BC.pham, namTruoc = BC.ky === 'quy' ? -4 : -12;
   if (!BC.chon || T.ky.indexOf(BC.chon) < 0) BC.chon = T.nay;
-  function lay(k, p) { return (T.A[k] && T.A[k][p]) || { dt: 0, dtO: 0, ban: 0, co: 0, demBk: 0, bk: 0, uoc: 0 }; }
+  function lay(k, p) { return (T.A[k] && T.A[k][p]) || { dt: 0, nt: 0, dtO: 0, ban: 0, co: 0, demBk: 0, bk: 0, uoc: 0 }; }
   function lap(a) { return a.co ? a.ban / a.co : null; }
   function adr(a) { return a.demBk ? a.dtO / a.demBk : null; }
   function phanTram(v) { return v == null ? '—' : Math.round(v * 100) + '%'; }
@@ -1953,7 +1954,7 @@ function veTangTruong(box, dt) {
     if (r) td.className = 'so ' + (r > 0 ? 'tang' : 'giam');
     return td;
   }
-  function oSo(v, rong) { var td = el('td', 'so', v); if (rong != null) { var b = el('span', 'thanhBc' + (rong.lap ? ' lap' : '')); b.style.width = Math.max(2, Math.round(rong.w * 100)) + '%'; td.appendChild(b); } return td; }
+  function oSo(v, rong) { var td = el('td', 'so', v); if (rong != null) { var b = el('span', 'thanhBc' + (rong.lap ? ' lap' : rong.nt ? ' nt' : '')); b.style.width = Math.max(2, Math.round(rong.w * 100)) + '%'; td.appendChild(b); } return td; }
 
   /* ---- tóm tắt kỳ đang chọn */
   var a = lay(BC.chon, q), tr0 = lay(luiKyBc(BC.chon, -1), q), tt = el('div', 'tomTatDt');
@@ -1969,6 +1970,7 @@ function veTangTruong(box, dt) {
   }
   box.appendChild(el('h3', 'bc', (q ? tenGon(q) : 'Tổng thể') + ' · ' + tenKyBc(BC.chon) + (BC.chon === T.nay ? ' (đang chạy)' : '')));
   the('Doanh thu (gross)', tien(a.dt), a.dt, tr0.dt);
+  the('Thực nhận (sau phí, thuế OTA)', tien(a.nt), a.nt, tr0.nt);
   the('Tỷ lệ lấp đầy', phanTram(lap(a)), lap(a), lap(tr0), true);
   the('Đêm bán / có thể bán', a.ban + ' / ' + a.co);
   the('Giá TB / đêm', adr(a) == null ? '—' : tien(adr(a)), adr(a), adr(tr0));
@@ -1981,7 +1983,7 @@ function veTangTruong(box, dt) {
   var maxDt = Math.max.apply(null, T.ky.map(function (k) { return lay(k, q).dt; }).concat([1]));
   var bang = el('div', 'bangDt'), tb = el('table'), th = el('thead'), tr = el('tr'), body = el('tbody');
   var coNamTruoc = T.ky.some(function (k) { return lay(luiKyBc(k, namTruoc), q).dt > 0; });   // chưa đủ 1 năm dữ liệu thì ẩn cột
-  [['Kỳ'], ['Doanh thu', 1], ['± kỳ trước', 1], ['Lấp đầy', 1], ['± kỳ trước', 1], ['Đêm bán', 1], ['Giá TB/đêm', 1], ['RevPAR', 1], ['Booking', 1]]
+  [['Kỳ'], ['Doanh thu', 1], ['Thực nhận', 1], ['± kỳ trước', 1], ['Lấp đầy', 1], ['± kỳ trước', 1], ['Đêm bán', 1], ['Giá TB/đêm', 1], ['RevPAR', 1], ['Booking', 1]]
     .concat(coNamTruoc ? [['DT ± cùng kỳ năm trước', 1]] : [])
     .forEach(function (c) { tr.appendChild(el('th', c[1] ? 'so' : null, c[0])); });
   th.appendChild(tr); tb.appendChild(th);
@@ -1989,6 +1991,7 @@ function veTangTruong(box, dt) {
     var x = lay(k, q), tr1 = lay(luiKyBc(k, -1), q), nt = lay(luiKyBc(k, namTruoc), q), row = el('tr', 'coBam' + (k === BC.chon ? ' chonBc' : ''));
     row.appendChild(el('td', null, tenKyBc(k) + (k === T.nay ? ' *' : '') + (x.uoc ? ' ≈' : '')));
     row.appendChild(oSo(gonTr(x.dt), { w: x.dt / maxDt }));
+    row.appendChild(oSo(gonTr(x.nt), { w: Math.max(0, x.nt) / maxDt, nt: true }));
     row.appendChild(soSanh(x.dt, tr1.dt));
     row.appendChild(oSo(phanTram(lap(x)), lap(x) == null ? null : { w: lap(x), lap: true }));
     row.appendChild(soSanh(lap(x), lap(tr1), true));
@@ -2005,7 +2008,7 @@ function veTangTruong(box, dt) {
   /* ---- so sánh các phòng trong kỳ đang chọn */
   box.appendChild(el('h3', 'bc', 'Các phòng · ' + tenKyBc(BC.chon)));
   var bang2 = el('div', 'bangDt'), tb2 = el('table'), th2 = el('thead'), tr2 = el('tr'), body2 = el('tbody');
-  [['Phòng'], ['Doanh thu', 1], ['± kỳ trước', 1], ['Lấp đầy', 1], ['± kỳ trước', 1], ['Tỷ trọng DT', 1], ['Đêm bán', 1], ['Giá TB/đêm', 1], ['RevPAR', 1]]
+  [['Phòng'], ['Doanh thu', 1], ['Thực nhận', 1], ['± kỳ trước', 1], ['Lấp đầy', 1], ['± kỳ trước', 1], ['Tỷ trọng DT', 1], ['Đêm bán', 1], ['Giá TB/đêm', 1], ['RevPAR', 1]]
     .forEach(function (c) { tr2.appendChild(el('th', c[1] ? 'so' : null, c[0])); });
   th2.appendChild(tr2); tb2.appendChild(th2);
   var tong = lay(BC.chon, '');
@@ -2013,6 +2016,7 @@ function veTangTruong(box, dt) {
     var x = lay(BC.chon, p), tr1 = lay(luiKyBc(BC.chon, -1), p), row = el('tr', p ? 'coBam' + (p === q ? ' chonBc' : '') : 'tongBc');
     row.appendChild(el('td', null, p ? tenGon(p) : 'Tổng'));
     row.appendChild(oSo(gonTr(x.dt), p && tong.dt ? { w: x.dt / tong.dt } : null));
+    row.appendChild(oSo(gonTr(x.nt)));
     row.appendChild(soSanh(x.dt, tr1.dt));
     row.appendChild(oSo(phanTram(lap(x)), lap(x) == null ? null : { w: lap(x), lap: true }));
     row.appendChild(soSanh(lap(x), lap(tr1), true));
@@ -2027,7 +2031,7 @@ function veTangTruong(box, dt) {
 
   box.appendChild(el('p', 'ghiBc',
     'Bấm một kỳ để xem chi tiết các phòng của kỳ đó; bấm một phòng để xem tăng trưởng riêng phòng đó. ' +
-    'Doanh thu tính theo ngày nhận phòng (như sổ "Ngày ở"). Lấp đầy = đêm đã bán / đêm có thể bán, mỗi phòng tính từ tháng có booking đầu tiên; ' +
+    'Doanh thu tính theo ngày nhận phòng (như sổ "Ngày ở"); thực nhận = doanh thu − phí nền tảng − thuế của đơn OTA (đặt trực tiếp: bằng doanh thu). Lấp đầy = đêm đã bán / đêm có thể bán, mỗi phòng tính từ tháng có booking đầu tiên; ' +
     'kỳ đánh dấu * đang chạy (gồm cả các đêm đã đặt tới cuối kỳ). ' +
     (T.uoc ? 'Kỳ có ≈: có booking nhập từ Lark chỉ ghi ngày nhận phòng, số đêm được ước theo tiền phòng ÷ giá đêm trung bình của phòng. ' : '') +
     (BC.nguon.length ? 'Đang lọc nguồn: ' + BC.nguon.join(', ') + ' (lấp đầy = đêm bán qua nguồn này / tổng đêm có thể bán).' : '')));
@@ -2656,7 +2660,10 @@ function inPhieuThu(ma) {
    - Lãi / lỗ = doanh thu (theo ngày ở, như sổ) − phí + thuế OTA − chi phí. Bảng sang Google Sheet: tab 📊 (DoanhThu.gs).
    ====================================================================================== */
 var NHOM_CHI = ['Tiền nhà', 'Điện', 'Nước', 'Internet · truyền hình', 'Vật tư tiêu hao', 'Đồ dùng · trang thiết bị', 'Sửa chữa · bảo trì',
-  'Giặt ủi', 'Nhân công · dọn phòng', 'Marketing · quảng cáo', 'Phần mềm · dịch vụ', 'Thuế · phí', 'Khác'];
+  'Giặt ủi', 'Nhân công · dọn phòng', 'Marketing · quảng cáo', 'Phần mềm · dịch vụ', 'Thuế · phí',
+  'Đầu tư · nội thất', 'Đầu tư · thiết bị điện', 'Đầu tư · cải tạo', 'Khác'];
+/* Nhóm "Đầu tư · …" (nội thất, thiết bị, cải tạo — chủ nhà 28/12/2026): chi phí đầu tư, tách riêng, không trừ vào lãi / lỗ hằng tháng. */
+function laDauTu(c) { return !!c && !c.coDinh && /^Đầu tư/.test(String(c.nhom || '')); }
 var HT_CHI = ['Tiền mặt', 'Chuyển khoản', 'Thẻ · ví điện tử'];
 var NOI_MUA = ['Shopee', 'Lazada', 'TikTok Shop', 'Bách Hoá Xanh', 'Điện lực', 'Cấp nước', 'Chợ / cửa hàng'];
 var CO_DINH_MD = [{ id: 'nha', ten: 'Tiền nhà', nhom: 'Tiền nhà', soTien: 15000000, tu: '2026-01', den: '', phong: '' }];
@@ -2716,15 +2723,15 @@ function dtTrongKy(ky) {
 }
 function laiLoThang() {
   var nay = isoNay().slice(0, 7), A = {}, dau = nay;
-  function o(t) { if (t < dau) dau = t; return A[t] || (A[t] = { dt: 0, phi: 0, chi: 0 }); }
+  function o(t) { if (t < dau) dau = t; return A[t] || (A[t] = { dt: 0, phi: 0, chi: 0, dauTu: 0 }); }
   SO_DL.so.forEach(function (s) {
     var x = tinhSo(s), n = ngayDtSo(s, x);
     if (!/^\d{4}-\d{2}/.test(n) || n.slice(0, 7) > nay) return;
     var a = o(n.slice(0, 7)); a.dt += x.gross; a.phi += x.phi + x.thue;
   });
-  dsChi().concat(chiAo(nay)).forEach(function (c) { var n = ngayTinhChi(c); if (/^\d{4}-\d{2}/.test(n) && n.slice(0, 7) <= nay) o(n.slice(0, 7)).chi += soN(c.soTien); });
+  dsChi().concat(chiAo(nay)).forEach(function (c) { var n = ngayTinhChi(c); if (/^\d{4}-\d{2}/.test(n) && n.slice(0, 7) <= nay) o(n.slice(0, 7))[laDauTu(c) ? 'dauTu' : 'chi'] += soN(c.soTien); });
   var ds = [];
-  for (var t = nay; t >= dau && ds.length < 36; t = thangCong(t, -1)) ds.push({ t: t, a: A[t] || { dt: 0, phi: 0, chi: 0 } });
+  for (var t = nay; t >= dau && ds.length < 36; t = thangCong(t, -1)) ds.push({ t: t, a: A[t] || { dt: 0, phi: 0, chi: 0, dauTu: 0 } });
   return ds;
 }
 
@@ -2762,30 +2769,33 @@ function veChiPhi(box) {
   box.appendChild(dt);
 
   /* ---- lãi / lỗ của kỳ */
-  var r = dtTrongKy(ky), ds = chiTrongKy(ky), tong = 0, theo = {};
-  ds.forEach(function (c) { var v = soN(c.soTien); tong += v; theo[c.nhom] = (theo[c.nhom] || 0) + v; });
+  var r = dtTrongKy(ky), ds = chiTrongKy(ky), tong = 0, dauTu = 0, theo = {};
+  ds.forEach(function (c) { var v = soN(c.soTien); if (laDauTu(c)) dauTu += v; else tong += v; theo[c.nhom] = (theo[c.nhom] || 0) + v; });
   var thuan = r.dt - r.phi, lai = thuan - tong, tt = el('div', 'tomTatDt');
   function o(nhan, v, cls) { var d = el('div'); d.appendChild(el('small', null, nhan)); d.appendChild(el('b', cls || null, v)); tt.appendChild(d); }
   o('Doanh thu (gross)', tien(r.dt));
   o('Phí + thuế OTA', tien(r.phi));
-  o('Doanh thu thuần', tien(thuan));
-  o('Chi phí', tien(tong), 'am');
+  o('Thực nhận (sau phí, thuế)', tien(thuan));
+  o('Chi phí vận hành', tien(tong), 'am');
   o(lai < 0 ? 'Lỗ' : 'Lợi nhuận', tien(lai), lai < 0 ? 'am' : 'lai');
   o('Biên lợi nhuận', r.dt ? Math.round(lai / r.dt * 100) + '%' : '—');
+  o('Chi đầu tư (tính riêng)', tien(dauTu));
   box.appendChild(tt);
 
   var hn = el('div', 'hangNutCp');
   hn.appendChild(nut('+ Thêm khoản chi', 'nutLon nutCp', function () { moChi(null, {}); }));
-  [['Điện', '⚡ Điện'], ['Nước', '💧 Nước'], ['Vật tư tiêu hao', '🧴 Vật tư'], ['Sửa chữa · bảo trì', '🔧 Sửa chữa']].forEach(function (x) {
+  [['Điện', '⚡ Điện'], ['Nước', '💧 Nước'], ['Vật tư tiêu hao', '🧴 Vật tư'], ['Sửa chữa · bảo trì', '🔧 Sửa chữa'], ['Đầu tư · nội thất', '🛋 Đầu tư']].forEach(function (x) {
     hn.appendChild(nut(x[1], 'chip', function () { moChi(null, { nhom: x[0] }); }));
   });
   box.appendChild(hn);
 
-  /* ---- theo nhóm */
-  var nhom = Object.keys(theo).sort(function (a, b) { return theo[b] - theo[a]; });
+  /* ---- theo nhóm: chi phí vận hành, rồi chi đầu tư (tính riêng) */
   if (CP.nhom && !theo[CP.nhom]) CP.nhom = '';
-  if (nhom.length) {
-    box.appendChild(el('h3', 'bc', 'Chi phí theo nhóm · ' + ky.ten));
+  [[false, 'Chi phí vận hành theo nhóm', tong], [true, 'Chi đầu tư theo nhóm (không trừ vào lãi)', dauTu]].forEach(function (lo) {
+    var nhom = Object.keys(theo).filter(function (n) { return laDauTu({ nhom: n }) === lo[0]; }).sort(function (a, b) { return theo[b] - theo[a]; });
+    if (!nhom.length) return;
+    var tong = lo[2];
+    box.appendChild(el('h3', 'bc', lo[1] + ' · ' + ky.ten));
     var bang = el('div', 'bangDt'), tb = el('table'), th = el('thead'), trh = el('tr'), body = el('tbody');
     [['Nhóm'], ['Số tiền', 1], ['Tỷ trọng', 1]].forEach(function (c) { trh.appendChild(el('th', c[1] ? 'so' : null, c[0])); });
     th.appendChild(trh); tb.appendChild(th);
@@ -2801,7 +2811,7 @@ function veChiPhi(box) {
     tr2.appendChild(el('td', null, 'Tổng')); tr2.appendChild(el('td', 'so', tien(tong))); tr2.appendChild(el('td', 'so', '100%'));
     body.appendChild(tr2);
     tb.appendChild(body); bang.appendChild(tb); box.appendChild(bang);
-  }
+  });
 
   /* ---- các khoản */
   box.appendChild(el('h3', 'bc', 'Các khoản chi · ' + ky.ten + (CP.nhom ? ' · ' + CP.nhom : '')));
@@ -2843,22 +2853,40 @@ function veChiPhi(box) {
   /* ---- lãi / lỗ theo tháng */
   box.appendChild(el('h3', 'bc', 'Lãi / lỗ theo tháng'));
   var b2 = el('div', 'bangDt'), t2 = el('table'), th2 = el('thead'), trh2 = el('tr'), body2 = el('tbody');
-  [['Tháng'], ['Doanh thu', 1], ['Phí OTA', 1], ['Chi phí', 1], ['Lợi nhuận', 1], ['Biên', 1]].forEach(function (c) { trh2.appendChild(el('th', c[1] ? 'so' : null, c[0])); });
+  [['Tháng'], ['Doanh thu', 1], ['Phí + thuế OTA', 1], ['Thực nhận', 1], ['Chi vận hành', 1], ['Lợi nhuận', 1], ['Biên', 1], ['Chi đầu tư', 1]]
+    .forEach(function (c) { trh2.appendChild(el('th', c[1] ? 'so' : null, c[0])); });
   th2.appendChild(trh2); t2.appendChild(th2);
-  laiLoThang().forEach(function (x) {
+  var llt = laiLoThang(), luyKe = 0, vonDT = 0;
+  llt.forEach(function (x) { luyKe += x.a.dt - x.a.phi - x.a.chi; vonDT += x.a.dauTu; });
+  llt.forEach(function (x) {
     var a = x.a, l = a.dt - a.phi - a.chi, row = el('tr', 'coBam' + (DT.ky === 'thang' && ky.tu.slice(0, 7) === x.t ? ' chonBc' : ''));
     row.appendChild(el('td', null, tenThang(x.t) + (x.t === isoNay().slice(0, 7) ? ' *' : '')));
     row.appendChild(el('td', 'so', gonTr(a.dt)));
     row.appendChild(el('td', 'so', gonTr(a.phi)));
+    row.appendChild(el('td', 'so', gonTr(a.dt - a.phi)));
     row.appendChild(el('td', 'so', gonTr(a.chi)));
     row.appendChild(el('td', 'so ' + (l < 0 ? 'giam' : 'tang'), (l < 0 ? '−' : '') + gonTr(Math.abs(l))));
     row.appendChild(el('td', 'so', a.dt ? Math.round(l / a.dt * 100) + '%' : '—'));
+    row.appendChild(el('td', 'so', a.dauTu ? gonTr(a.dauTu) : '—'));
     row.addEventListener('click', function () { DT.ky = 'thang'; DT.moc = phut(x.t + '-01'); ve(); window.scrollTo(0, 0); });
     body2.appendChild(row);
   });
   t2.appendChild(body2); b2.appendChild(t2); box.appendChild(b2);
-  box.appendChild(el('p', 'ghiBc', 'Doanh thu tính theo ngày nhận phòng, như sổ "Ngày ở". Tháng có * đang chạy. Khoản cố định chỉ tính tới tháng này. ' +
-    'Bấm một tháng để xem chi tiết tháng đó.'));
+  box.appendChild(el('p', 'ghiBc', 'Doanh thu tính theo ngày nhận phòng, như sổ "Ngày ở". Thực nhận = doanh thu − phí nền tảng − thuế của đơn OTA. ' +
+    'Lợi nhuận = thực nhận − chi phí vận hành; chi đầu tư (nhóm "Đầu tư · …": nội thất, thiết bị điện, cải tạo) tính riêng, không trừ vào lãi tháng. ' +
+    'Tháng có * đang chạy. Khoản cố định chỉ tính tới tháng này. Bấm một tháng để xem chi tiết tháng đó.'));
+
+  /* ---- vốn đầu tư & hoàn vốn (cộng dồn từ tháng đầu tiên có số) */
+  if (vonDT > 0) {
+    box.appendChild(el('h3', 'bc', 'Vốn đầu tư & hoàn vốn'));
+    var hv = el('div', 'tomTatDt');
+    [['Tổng chi đầu tư', tien(vonDT), 'am'], ['Lợi nhuận vận hành cộng dồn', tien(luyKe), luyKe < 0 ? 'am' : 'lai'],
+      ['Đã hoàn vốn', Math.max(0, Math.round(luyKe / vonDT * 100)) + '%', luyKe >= vonDT ? 'lai' : null],
+      [luyKe >= vonDT ? 'Đã lãi sau hoàn vốn' : 'Còn phải hoàn', tien(Math.abs(vonDT - luyKe)), luyKe >= vonDT ? 'lai' : null]].forEach(function (x) {
+      var d = el('div'); d.appendChild(el('small', null, x[0])); d.appendChild(el('b', x[2] || null, x[1])); hv.appendChild(d);
+    });
+    box.appendChild(hv);
+  }
   veKhoiBang(box);
 }
 
