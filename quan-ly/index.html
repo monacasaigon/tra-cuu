@@ -51,6 +51,23 @@
   .demTrong .ghiDem { color: var(--phu); font-size: 13px; }
   .demTrong .demPhong { border: 2px solid var(--mp); color: var(--mp); background: var(--the); border-radius: 999px; padding: 2px 10px; font-weight: 700; }
   .demTrong .demPhong.het { opacity: .55; }
+  .demTrong[hidden], .traDem[hidden] { display: none; }
+  .demTrong .nutTra { padding: 4px 10px; font-size: 13px; }
+  .traDem { background: var(--the); border: 1px solid var(--vach); border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; font-size: 14px; }
+  .traDem .dauTra { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .traDem .dauTra .nutNho { padding: 4px 10px; }
+  .traDem .hangTra { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .traDem label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--phu); }
+  .traDem input[type=date] { font: inherit; font-size: 15px; padding: 6px 8px; border: 1px solid var(--vach); border-radius: 8px; background: #fff; color: var(--chu); }
+  .traDem .nhanh { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .traDem .nhanh .nutNho { padding: 4px 10px; font-size: 13px; border-radius: 999px; }
+  .traDem .kqTra { display: grid; gap: 8px; margin-top: 10px; }
+  .traDem .ghiTra { color: var(--phu); font-size: 13px; }
+  .traDem .kqPhong { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .traDem .kqPhong .demPhong { border: 2px solid var(--mp); color: var(--mp); background: var(--the); border-radius: 999px; padding: 2px 10px; font-weight: 700; }
+  .traDem .kqPhong .demPhong.het { opacity: .55; }
+  .traDem .doanTrong { border: 1px solid var(--vach); background: #F9FAFB; border-radius: 8px; padding: 3px 8px; font-size: 13px; color: var(--chu); cursor: pointer; }
+  .traDem .kinHet { color: var(--phu); font-size: 13px; }
   .chuGiai i { width: 22px; height: 10px; border-radius: 2px; display: inline-block; --mp: #374151; --mn: #D1D5DB; }
   .chuGiai i.trong { background: var(--trongThanh); border: 1px solid var(--vach); }
   .dam { background: var(--mp); }
@@ -337,6 +354,7 @@
     <button class="nutNho" id="veHomNay" type="button">Hôm nay</button>
   </div>
   <div class="demTrong" id="demTrong" hidden></div>
+  <div class="traDem" id="traDem" hidden></div>
   <div class="chuGiai">
     <span>Thanh màu = giờ kín</span>
     <span><i class="dam"></i><i class="nhat"></i>Đậm / nhạt xen kẽ: đổi màu là sang booking khác</span>
@@ -353,12 +371,12 @@
 </div>
 <div class="toast" id="toast" hidden></div>
 
-<script src="so.js?v=2026-12-28b"></script>
+<script src="so.js?v=2026-12-28c"></script>
 <script>
 /* API: web app Apps Script (Execute as me, Anyone), hàm doPost. Mọi thao tác kèm khoá bí mật của chủ nhà. */
 var API = 'https://script.google.com/macros/s/AKfycbxlyugzghvFzZNkScF2WmAJDVKNSbyo2CA06NLzREdQJ3chM_xY87QUMlzLMkPrdPNU/exec';
 /* Phiên bản trang: đổi mỗi lần sửa trang. Tab mở lâu (vd trên điện thoại) tự dò bản trên GitHub, khác thì hiện nút tải lại. */
-var BAN_TRANG = '2026-12-28b';
+var BAN_TRANG = '2026-12-28c';
 /* Khoá nằm sau dấu # của link (không gửi lên máy chủ GitHub), lưu lại trên máy rồi xoá khỏi thanh địa chỉ. */
 var KHO_KHOA = 'monacaQuanLyKhoa', KHO_DL = 'monacaQuanLyDL';
 function layKhoa(s) { var m = String(s || '').match(/(?:khoa=)?([0-9a-f]{32,})/i); return m ? m[1].toLowerCase() : ''; }
@@ -549,13 +567,41 @@ function veChonPhong() {
   box.textContent = '';
   [['hop', '📋 Tổng hợp'], ['tat', 'Tất cả phòng']].concat(DL.phong.map(function (p) { return [p, tenGon(p)]; }), [['tien', '💰 Doanh thu']]).forEach(function (x) {
     var chung = x[0] === 'tat' || x[0] === 'hop' || x[0] === 'tien';
-    var b = nut(x[1], (chung ? 'tat ' : '') + (CHON === x[0] ? 'on' : ''), function () { CHON = x[0]; veChonPhong(); ve(); });
+    var b = nut(x[1], (chung ? 'tat ' : '') + (CHON === x[0] ? 'on' : ''), function () { CHON = x[0]; ganLinkMuc(true); veChonPhong(); ve(); });
     if (!chung) datMau(b, x[0]);
     box.appendChild(b);
   });
 }
 
 function tatCa() { return CHON === 'tat' || CHON === 'hop'; }
+
+/* Link riêng cho từng mục trên cùng (chủ nhà, 28/12/2026: tải lại trang không về mục đầu): #xem=hop | tat | tien | số phòng
+   (vd #xem=101); Doanh thu thêm &che=tien (dòng tiền) hoặc &che=tt (tăng trưởng). Bấm mục trên cùng tạo một bước lịch sử
+   (nút Quay lại của trình duyệt về mục trước); đổi khác chỉ cập nhật link. Khoá quản lý (#khoa=…) vẫn xoá khỏi link như cũ. */
+function linkMuc() {
+  var xem = CHON === 'hop' || CHON === 'tat' || CHON === 'tien' ? CHON : soPhong(CHON);
+  return '#xem=' + encodeURIComponent(xem) + (CHON === 'tien' && typeof DT !== 'undefined' && DT.che && DT.che !== 'o' ? '&che=' + DT.che : '');
+}
+function ganLinkMuc(buocMoi) {
+  var h = linkMuc();
+  if (location.hash === h) return;
+  try { history[buocMoi ? 'pushState' : 'replaceState'](null, '', location.pathname + location.search + h); } catch (e) {}
+}
+function apDungLink() {
+  var m = /[#&]xem=([^&]+)/.exec(location.hash);
+  if (!m || !DL) return;
+  var xem = decodeURIComponent(m[1]);
+  if (xem === 'hop' || xem === 'tat' || xem === 'tien') CHON = xem;
+  else {
+    var p = DL.phong.filter(function (x) { return soPhong(x) === xem; })[0];
+    if (p) CHON = p;
+  }
+  if (CHON === 'tien' && typeof DT !== 'undefined') {
+    var c = /[#&]che=(o|tien|tt)(?:&|$)/.exec(location.hash);
+    DT.che = c ? c[1] : 'o';
+  }
+}
+window.addEventListener('popstate', function () { if (!DL) return; apDungLink(); veChonPhong(); ve(); });
 
 /* Booking chưa ghi được sang Lark (chủ nhà, 26/12/2026). Apps Script nhớ trong hàng chờ và tự gửi lại (trigger 15 phút, chờ sang
    tháng sau nếu Lark báo hết lượt); dải này để chủ nhà biết, kèm nút gửi lại ngay (vd sau khi nâng gói Lark). */
@@ -661,12 +707,14 @@ function xemChoLark() {
 }
 
 function ve() {
+  ganLinkMuc(false);
   veCanhBaoLark();
   var cheTien = CHON === 'tien';
   byId('manChinh').classList.toggle('cheDoTien', cheTien);
   if (cheTien) {
     byId('viecNgay').hidden = true;
     byId('demTrong').hidden = true;
+    byId('traDem').hidden = true;
     veDoanhThu(byId('lich'));
     return;
   }
@@ -684,30 +732,117 @@ function ve() {
 }
 
 /* Đêm còn trống trong tháng đang xem (chủ nhà, 14/12/2026). Đêm d đã bán khi có lượt kín (khách hay khoá) chạm khung
-   23:00 → 06:00 sáng hôm sau, giống demDaBan của trang tra cứu. Tháng này chỉ đếm từ đêm nay; tháng đã qua thì ẩn. */
-function demTrongThang(p) {
-  var tu = Math.max(THANG, homNay()), sau = themThang(THANG, 1), so = 0;
+   23:00 → 06:00 sáng hôm sau, giống demDaBan của trang tra cứu. Tháng này chỉ đếm từ đêm nay; tháng đã qua thì chỉ còn nút tra. */
+function demTrongKhoang(p, tu, sau) {   // các đêm còn trống của phòng p, từ đêm tu tới trước đêm sau (đầu ngày, phút)
   var kin = gopKhoang(DL.dong.filter(function (r) { return r.phong === p && r.bd && r.kt; })
     .map(function (r) { return [phut(r.bd), phut(r.kt)]; }));
-  for (var d = tu; d < sau; d += 1440) if (!giaoKhoang([d + 23 * 60, d + 30 * 60], kin).length) so++;
-  return so;
+  var ds = [];
+  for (var d = tu; d < sau; d += 1440) if (!giaoKhoang([d + 23 * 60, d + 30 * 60], kin).length) ds.push(d);
+  return ds;
 }
+function demTrongThang(p) { return demTrongKhoang(p, Math.max(THANG, homNay()), themThang(THANG, 1)).length; }
 function veDemTrong() {
   var box = byId('demTrong'), sau = themThang(THANG, 1), tu = Math.max(THANG, homNay());
   box.textContent = '';
-  box.hidden = tu >= sau;
-  if (box.hidden) return;
-  var soDem = (sau - tu) / 1440, ds = tatCa() ? DL.phong : [CHON], tong = 0;
-  box.appendChild(el('b', null, '🌙 Đêm còn trống'));
-  box.appendChild(el('span', 'ghiDem', tu > THANG ? '(từ đêm nay đến hết tháng, ' + soDem + ' đêm)' : '(cả tháng, ' + soDem + ' đêm)'));
-  ds.forEach(function (p) {
-    var n = demTrongThang(p);
-    tong += n;
-    var c = datMau(el('span', 'demPhong' + (n ? '' : ' het'), soPhong(p) + ': ' + n), p);
-    c.title = tenGon(p) + ' còn ' + n + '/' + soDem + ' đêm trống';
-    box.appendChild(c);
+  box.hidden = false;
+  if (tu < sau) {
+    var soDem = (sau - tu) / 1440, ds = tatCa() ? DL.phong : [CHON], tong = 0;
+    box.appendChild(el('b', null, '🌙 Đêm còn trống'));
+    box.appendChild(el('span', 'ghiDem', tu > THANG ? '(từ đêm nay đến hết tháng, ' + soDem + ' đêm)' : '(cả tháng, ' + soDem + ' đêm)'));
+    ds.forEach(function (p) {
+      var n = demTrongThang(p);
+      tong += n;
+      var c = datMau(el('span', 'demPhong' + (n ? '' : ' het'), soPhong(p) + ': ' + n), p);
+      c.title = tenGon(p) + ' còn ' + n + '/' + soDem + ' đêm trống';
+      box.appendChild(c);
+    });
+    if (ds.length > 1) box.appendChild(el('b', null, 'Tổng ' + tong + ' đêm'));
+  }
+  box.appendChild(nut(TRA_DEM.mo ? '🔍 Đang tra khoảng ngày ▾' : '🔍 Tra khoảng ngày khác', 'nutNho nutTra', function () {
+    TRA_DEM.mo = !TRA_DEM.mo;
+    veDemTrong();
+    if (TRA_DEM.mo) byId('traDem').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }));
+  veTraDem();
+}
+
+/* Tra số đêm còn trống trong khoảng ngày tự chọn (chủ nhà, 28/12/2026), cả 4 phòng, cùng cách tính với dải trên. Đêm đã qua
+   không tính. Bấm một khoảng trống để mở ngày đó trên lịch. */
+var TRA_DEM = { mo: false, tu: '', den: '' };
+function gomDem(ds) {   // [đêm…] → [[đêm đầu, đêm cuối], …] các đêm liền nhau
+  var ra = [];
+  ds.forEach(function (d) {
+    var cuoi = ra[ra.length - 1];
+    if (cuoi && d === cuoi[1] + 1440) cuoi[1] = d; else ra.push([d, d]);
   });
-  if (ds.length > 1) box.appendChild(el('b', null, 'Tổng ' + tong + ' đêm'));
+  return ra;
+}
+function veTraDem() {
+  var box = byId('traDem');
+  box.textContent = '';
+  box.hidden = !TRA_DEM.mo || CHON === 'tien';
+  if (box.hidden) return;
+  var hn = homNay();
+  if (!TRA_DEM.tu) { TRA_DEM.tu = iso(hn); TRA_DEM.den = iso(hn + 6 * 1440); }
+  var dau = el('div', 'dauTra');
+  dau.appendChild(el('b', null, '🔍 Tra đêm còn trống theo khoảng ngày'));
+  dau.appendChild(nut('Đóng', 'nutNho', function () { TRA_DEM.mo = false; veDemTrong(); }));
+  box.appendChild(dau);
+  var oTu = el('input'), oDen = el('input');
+  oTu.type = oDen.type = 'date';
+  oTu.value = TRA_DEM.tu; oDen.value = TRA_DEM.den;
+  oTu.setAttribute('aria-label', 'Từ đêm'); oDen.setAttribute('aria-label', 'Đến hết đêm');
+  var hang = el('div', 'hangTra'), l1 = el('label', null, 'Từ đêm'), l2 = el('label', null, 'Đến hết đêm');
+  l1.appendChild(oTu); l2.appendChild(oDen);
+  hang.appendChild(l1); hang.appendChild(l2);
+  box.appendChild(hang);
+  var kq = el('div', 'kqTra');
+  var doi = function () { TRA_DEM.tu = oTu.value; TRA_DEM.den = oDen.value; veKetQua(); };
+  oTu.addEventListener('change', function () { if (oTu.value && oDen.value && oDen.value < oTu.value) oDen.value = oTu.value; doi(); });
+  oDen.addEventListener('change', doi);
+  var nhanh = el('div', 'nhanh'), datKhoang = function (a, b) { oTu.value = iso(a); oDen.value = iso(b); doi(); };
+  [7, 14, 30].forEach(function (n) { nhanh.appendChild(nut(n + ' đêm tới', 'nutNho', function () { datKhoang(hn, hn + (n - 1) * 1440); })); });
+  var t6 = hn + ((5 - thu(hn) + 7) % 7) * 1440;   // thứ 6 gần nhất (hôm nay là thứ 6 thì lấy hôm nay)
+  nhanh.appendChild(nut('Cuối tuần này (T6, T7)', 'nutNho', function () { datKhoang(t6, t6 + 1440); }));
+  var tdThangSau = themThang(dauThang(hn), 1);
+  nhanh.appendChild(nut('Tháng ' + (new Date(tdThangSau * 60000).getUTCMonth() + 1), 'nutNho', function () {
+    datKhoang(tdThangSau, themThang(tdThangSau, 1) - 1440);
+  }));
+  box.appendChild(nhanh);
+  box.appendChild(kq);
+  function veKetQua() {
+    kq.textContent = '';
+    if (!oTu.value || !oDen.value) { kq.appendChild(el('div', 'ghiTra', 'Chọn ngày bắt đầu và ngày kết thúc.')); return; }
+    var tuChon = phut(oTu.value), tu = Math.max(tuChon, hn), sau = phut(oDen.value) + 1440;
+    if (sau <= tu) { kq.appendChild(el('div', 'ghiTra', 'Khoảng này đã qua (chỉ tra được từ đêm nay) hoặc ngày kết thúc trước ngày bắt đầu.')); return; }
+    var soDem = (sau - tu) / 1440;
+    if (soDem > 400) { kq.appendChild(el('div', 'ghiTra', 'Chọn khoảng ngắn hơn (tối đa khoảng 1 năm).')); return; }
+    kq.appendChild(el('div', 'ghiTra', 'Đêm ' + ngayNgan(tu) + ' → đêm ' + ngayNgan(sau - 1440) + ' · ' + soDem + ' đêm' +
+      (tuChon < hn ? ' (đêm đã qua không tính)' : '') + ' · đêm = có khách từ 23h tới 6h sáng hôm sau'));
+    var tong = 0;
+    DL.phong.forEach(function (p) {
+      var ds = demTrongKhoang(p, tu, sau), dong = el('div', 'kqPhong');
+      tong += ds.length;
+      var c = datMau(el('span', 'demPhong' + (ds.length ? '' : ' het'), soPhong(p) + ': ' + ds.length + '/' + soDem), p);
+      c.title = tenGon(p) + ' còn ' + ds.length + '/' + soDem + ' đêm trống';
+      dong.appendChild(c);
+      if (!ds.length) dong.appendChild(el('span', 'kinHet', 'kín hết'));
+      gomDem(ds).forEach(function (x) {
+        var n = (x[1] - x[0]) / 1440 + 1;
+        var b = nut(x[0] === x[1] ? ngayNgan(x[0]) : ngayNgan(x[0]) + ' → ' + ngayNgan(x[1]) + ' (' + n + ' đêm)', 'doanTrong', function () {
+          THANG = dauThang(x[0]);
+          ve();
+          moNgay(p, x[0]);
+        });
+        b.title = 'Mở ngày ' + ngayDu(x[0]) + ' của ' + tenGon(p);
+        dong.appendChild(b);
+      });
+      kq.appendChild(dong);
+    });
+    kq.appendChild(el('b', null, 'Tổng ' + tong + ' đêm trống / ' + soDem * DL.phong.length + ' đêm phòng (' +
+      Math.round(tong * 100 / (soDem * DL.phong.length)) + '% còn trống)'));
+  }
+  veKetQua();
 }
 
 function veThangPhong(lich, p) {
@@ -2229,6 +2364,7 @@ function luuDem() { try { localStorage.setItem(KHO_DL, JSON.stringify(DL)); } ca
 function napDL(dl) {
   DL = dl;
   byId('linkSheet').href = DL.linkSheet;
+  apDungLink();
   if (!tatCa() && CHON !== 'tien' && DL.phong.indexOf(CHON) < 0) CHON = 'tat';
   luuDem();
 }
@@ -2401,7 +2537,7 @@ else {
     var dem = JSON.parse(localStorage.getItem(KHO_DL) || 'null');
     if (dem && dem.dong) {
       dem.dong = dem.dong.filter(function (r) { return !r.dang; });
-      DL = dem; byId('linkSheet').href = DL.linkSheet; THANG = dauThang(homNay()); tinhKhoi(); veChonPhong(); ve();
+      DL = dem; byId('linkSheet').href = DL.linkSheet; THANG = dauThang(homNay()); apDungLink(); tinhKhoi(); veChonPhong(); ve();
     }
   } catch (e) {}
   taiLai(false);
